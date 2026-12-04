@@ -50,6 +50,18 @@
     {
       "id": "skarrier_mobs:dragger_silk",
       "required": false
+    },
+    {
+      "id": "skarrier_mobs:wrought_scale",
+      "required": false
+    },
+    {
+      "id": "skarrier_mobs:void_scale",
+      "required": false
+    },
+    {
+      "id": "skarrier_mobs:venom_sack",
+      "required": false
     }
   ]
 }

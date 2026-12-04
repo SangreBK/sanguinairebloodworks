@@ -1,5 +1,6 @@
 package com.sanguinaire.client.render;
 
+import net.minecraft.world.entity.AnimationState;
 import net.minecraft.world.entity.monster.Phantom;
 
 import java.lang.reflect.Modifier;
@@ -71,11 +72,14 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -138,6 +142,34 @@ public final class TransformationRenderer {
     private static final Map<Integer, Long> WOLF_RAGE_UNTIL = new HashMap<>();
     /** Compatibility (GeckoLib / MCreator) creatures playing a named "procedure" animation, until this game time. */
     private static final Map<Integer, Long> PROCEDURE_ANIMATION_UNTIL = new HashMap<>();
+    /**
+     * Compatibility creatures animated with vanilla keyframe animations (MCreator's public {@code animationStateN}
+     * fields, e.g. Skarrier's Wrought): player id → animations to play, each in its own time window.
+     */
+    private static final Map<Integer, List<KeyframeCue>> KEYFRAME_CUES = new HashMap<>();
+    /** Entity class → field name → its public AnimationState field, if it has one (looked up once). */
+    private static final Map<Class<?>, Map<String, Optional<java.lang.reflect.Field>>> ANIMATION_FIELDS = new HashMap<>();
+    /** Every MCreator keyframe creature loops its idle (or flying) animation in this field. */
+    private static final String IDLE_ANIMATION = "animationState0";
+
+    /**
+     * One keyframe animation (an {@code animationStateN} field) shown from {@code start} to {@code end} (game time),
+     * entering {@code offset} ticks into the animation.
+     */
+    private static final class KeyframeCue {
+        final String field;
+        final long start;
+        final long end;
+        final int offset;
+        boolean started;
+
+        KeyframeCue(String field, long start, long end, int offset) {
+            this.field = field;
+            this.start = start;
+            this.end = end;
+            this.offset = offset;
+        }
+    }
     /** Creeper's private "powered" data accessor, for the charged look (found once by reflection). */
     @Nullable
     private static EntityDataAccessor<Boolean> creeperPowered;
@@ -183,6 +215,21 @@ public final class TransformationRenderer {
                 setProcedureAnimation(puppet.entity(), "dragging");
             }
             PROCEDURE_ANIMATION_UNTIL.put(playerId, gameTime + durationTicks);
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_WROUGHT_SHIELD) {
+            // Shield wind-up, then the shield stance for as long as the shield is up.
+            long raised = gameTime + com.sanguinaire.compat.skarrier.SkarrierCompat.SHIELD_WINDUP_TICKS;
+            addCue(playerId, new KeyframeCue("animationState3", gameTime, raised, 0));
+            addCue(playerId, new KeyframeCue("animationState4", raised, gameTime + durationTicks, 0));
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_VOIDRAKE_SHOT) {
+            addCue(playerId, new KeyframeCue("animationState3", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.SHOT_ANIMATION_OFFSET));
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_VIRULEON_STING) {
+            addCue(playerId, new KeyframeCue("animationState4", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.STING_ANIMATION_OFFSET));
             return;
         }
         if (kind == MutationAbilities.ANIMATION_ABOMINATION_VOMIT) {
@@ -668,6 +715,7 @@ public final class TransformationRenderer {
             if (puppet instanceof PuppetRavager ravager) {
                 ravager.tickAnimations(player);
             }
+            tickKeyframeAnimations(player, puppet, minecraft.level.getGameTime());
             Long procedureUntil = PROCEDURE_ANIMATION_UNTIL.get(player.getId());
             if (procedureUntil != null && minecraft.level.getGameTime() >= procedureUntil) {
                 setProcedureAnimation(puppet, "empty");
@@ -923,7 +971,94 @@ public final class TransformationRenderer {
         }
     }
 
+    private static void addCue(int playerId, KeyframeCue cue) {
+        KEYFRAME_CUES.computeIfAbsent(playerId, id -> new ArrayList<>()).removeIf(old -> old.field.equals(cue.field) && old.start >= cue.start);
+        KEYFRAME_CUES.get(playerId).add(cue);
+    }
+
+    /**
+     * MCreator keyframe creatures (Skarrier's Wrought, Voidrake, Viruleon): puppets never tick, so their idle loop,
+     * melee swing and ability animations are started and stopped here. Does nothing for other puppets.
+     */
+    private static void tickKeyframeAnimations(Player player, LivingEntity puppet, long gameTime) {
+        AnimationState idle = animationState(puppet, IDLE_ANIMATION);
+        if (idle == null) {
+            return; // not a keyframe creature
+        }
+        idle.startIfStopped(puppet.tickCount);
+        if (player.swinging && player.swingTime == 0) {
+            MutationType type = TransformationManager.getActive(player);
+            String attack = type == null ? null : meleeAnimation(type);
+            if (attack != null) {
+                addCue(player.getId(), new KeyframeCue(attack, gameTime, gameTime + meleeAnimationTicks(type), 0));
+            }
+        }
+        List<KeyframeCue> cues = KEYFRAME_CUES.get(player.getId());
+        if (cues == null) {
+            return;
+        }
+        Iterator<KeyframeCue> iterator = cues.iterator();
+        while (iterator.hasNext()) {
+            KeyframeCue cue = iterator.next();
+            AnimationState state = animationState(puppet, cue.field);
+            if (state == null || gameTime >= cue.end) {
+                if (state != null && cue.started) {
+                    state.stop();
+                }
+                iterator.remove();
+            } else if (gameTime >= cue.start && !cue.started) {
+                state.start(puppet.tickCount - cue.offset); // entering part-way: the animation's clock runs from here
+                cue.started = true;
+            }
+        }
+        if (cues.isEmpty()) {
+            KEYFRAME_CUES.remove(player.getId());
+        }
+    }
+
+    /** The mob's own melee animation field, or null. */
+    @Nullable
+    private static String meleeAnimation(MutationType type) {
+        return switch (type) {
+            case WROUGHT -> "animationState2";  // attack_base1
+            case VIRULEON -> "animationState3"; // attack
+            case VOIDRAKE -> "animationState5"; // bite
+            default -> null;
+        };
+    }
+
+    /** Length of those melee animations, in ticks. */
+    private static int meleeAnimationTicks(MutationType type) {
+        return switch (type) {
+            case WROUGHT -> 52;
+            case VIRULEON -> 11;
+            default -> 7;
+        };
+    }
+
+    @Nullable
+    private static AnimationState animationState(LivingEntity entity, String name) {
+        Optional<java.lang.reflect.Field> field = ANIMATION_FIELDS.computeIfAbsent(entity.getClass(), type -> new HashMap<>())
+                .computeIfAbsent(name, key -> {
+                    try {
+                        java.lang.reflect.Field found = entity.getClass().getField(key);
+                        return found.getType() == AnimationState.class ? Optional.of(found) : Optional.empty();
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        return Optional.empty();
+                    }
+                });
+        if (field.isEmpty()) {
+            return null;
+        }
+        try {
+            return (AnimationState) field.get().get(entity);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     private static void clearAll() {
+        KEYFRAME_CUES.clear();
         PROCEDURE_ANIMATION_UNTIL.clear();
         PUPPETS.clear();
         PUPPET_SET.clear();

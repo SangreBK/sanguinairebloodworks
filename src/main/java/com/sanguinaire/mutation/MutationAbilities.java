@@ -190,6 +190,18 @@ public final class MutationAbilities {
     private static final String COOLDOWN_DRAGGER_WEB = "dragger_web";
     /** The mob tries its drag attack every 10 seconds. */
     private static final int DRAGGER_WEB_COOLDOWN_TICKS = 10 * 20;
+    /** Skarrier's Wrought: shield wind-up, then the shield stance. */
+    public static final int ANIMATION_WROUGHT_SHIELD = 10;
+    private static final String COOLDOWN_WROUGHT_SHIELD = "wrought_shield";
+    private static final int WROUGHT_SHIELD_COOLDOWN_TICKS = 10 * 20;
+    /** Skarrier's Voidrake: its shooting animation. */
+    public static final int ANIMATION_VOIDRAKE_SHOT = 11;
+    private static final String COOLDOWN_VOIDRAKE_SHOT = "voidrake_shot";
+    private static final int VOIDRAKE_SHOT_COOLDOWN_TICKS = 5 * 20;
+    /** Skarrier's Viruleon: its tail strike (stinger hold) animation. */
+    public static final int ANIMATION_VIRULEON_STING = 12;
+    private static final String COOLDOWN_VIRULEON_STING = "viruleon_sting";
+    private static final int VIRULEON_STING_COOLDOWN_TICKS = 8 * 20;
     /** How long the split lasts; the hound cannot be hurt for this long. */
     public static final int FADE_SPLIT_TICKS = 20;
     /** Dash trail: violet dust every quarter block along three streaks. */
@@ -280,6 +292,9 @@ public final class MutationAbilities {
             case WOLF -> wolfRage(player);
             case ENDER_DRAGON -> shootDragonFireball(player);
             case DRAGGER -> draggerWeb(player);
+            case WROUGHT -> wroughtShield(player);
+            case VOIDRAKE -> voidrakeShot(player);
+            case VIRULEON -> viruleonSting(player);
             default -> {
                 // This transformation has no active ability.
             }
@@ -290,7 +305,7 @@ public final class MutationAbilities {
         return switch (type) {
             case CREEPER, WARDEN, ENDERMAN, GHAST, GUARDIAN, ELDER_GUARDIAN, VILLAGER,
                  GOATMAN, ROTTING_ABOMINATION, FADEHOUND, RAVAGER, SPIDER, VENOMOUS_SPIDER, ZOMBIE, HUSK, DROWNED,
-                 PHANTOM, GOAT, WOLF, ENDER_DRAGON, DRAGGER -> true;
+                 PHANTOM, GOAT, WOLF, ENDER_DRAGON, DRAGGER, WROUGHT, VOIDRAKE, VIRULEON -> true;
             default -> false;
         };
     }
@@ -1028,6 +1043,36 @@ public final class MutationAbilities {
         startCooldown(player, COOLDOWN_DRAGGER_WEB, DRAGGER_WEB_COOLDOWN_TICKS);
         com.sanguinaire.compat.skarrier.SkarrierCompat.startDrag(player, target);
         ModNetwork.playAbilityAnimation(player, ANIMATION_DRAGGER_WEB, com.sanguinaire.compat.skarrier.SkarrierCompat.DRAG_TICKS);
+    }
+
+    /** Wrought (Skarrier Mobs): raises its shield; once it is up, every blow is turned aside for a few seconds. */
+    private static void wroughtShield(ServerPlayer player) {
+        if (!checkCooldown(player, COOLDOWN_WROUGHT_SHIELD)) {
+            return;
+        }
+        startCooldown(player, COOLDOWN_WROUGHT_SHIELD, WROUGHT_SHIELD_COOLDOWN_TICKS);
+        com.sanguinaire.compat.skarrier.SkarrierCompat.startShield(player);
+        ModNetwork.playAbilityAnimation(player, ANIMATION_WROUGHT_SHIELD, com.sanguinaire.compat.skarrier.SkarrierCompat.SHIELD_TOTAL_TICKS);
+    }
+
+    /** Voidrake (Skarrier Mobs): spits one of its void blasts where the player is looking. */
+    private static void voidrakeShot(ServerPlayer player) {
+        if (!checkCooldown(player, COOLDOWN_VOIDRAKE_SHOT)) {
+            return;
+        }
+        startCooldown(player, COOLDOWN_VOIDRAKE_SHOT, VOIDRAKE_SHOT_COOLDOWN_TICKS);
+        com.sanguinaire.compat.skarrier.SkarrierCompat.startShot(player);
+        ModNetwork.playAbilityAnimation(player, ANIMATION_VOIDRAKE_SHOT, com.sanguinaire.compat.skarrier.SkarrierCompat.SHOT_ANIMATION_TICKS);
+    }
+
+    /** Viruleon (Skarrier Mobs): drives its stinger forward and holds whatever it skewers, stunned. */
+    private static void viruleonSting(ServerPlayer player) {
+        if (!checkCooldown(player, COOLDOWN_VIRULEON_STING)) {
+            return;
+        }
+        startCooldown(player, COOLDOWN_VIRULEON_STING, VIRULEON_STING_COOLDOWN_TICKS);
+        com.sanguinaire.compat.skarrier.SkarrierCompat.startSting(player);
+        ModNetwork.playAbilityAnimation(player, ANIMATION_VIRULEON_STING, com.sanguinaire.compat.skarrier.SkarrierCompat.STING_ANIMATION_TICKS);
     }
 
     // ---- Targeting -------------------------------------------------------------------------------------------

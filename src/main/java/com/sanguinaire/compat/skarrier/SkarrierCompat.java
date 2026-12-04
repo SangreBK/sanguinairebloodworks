@@ -2,6 +2,7 @@ package com.sanguinaire.compat.skarrier;
 
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.compat.CompatMods;
+import com.sanguinaire.mutation.MutationTrait;
 import com.sanguinaire.mutation.MutationType;
 import com.sanguinaire.mutation.TransformationManager;
 import net.minecraft.core.Holder;
@@ -13,19 +14,30 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -33,7 +45,9 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -50,6 +64,21 @@ import java.util.UUID;
  * {@value #DRAG_RANGE} blocks is caught by a strand of web and hauled towards you for {@value #DRAG_TICKS} ticks, a tug
  * every {@value #TUG_INTERVAL} ticks, with Skarrier's web particles and damage type. The strand snaps if the victim
  * dies or gets {@value #SNAP_RANGE} blocks away, or the player stops being a Dragger.
+ * <p>
+ * <b>Wrought</b> shield (like the mob's shielding attack): a {@value #SHIELD_WINDUP_TICKS}-tick wind-up, then every
+ * blow is turned aside until {@value #SHIELD_TOTAL_TICKS} ticks have passed; the player is slowed meanwhile.
+ * <p>
+ * <b>Voidrake</b> shot: one of the mob's own small ender blasts ({@code ender_blast_small_projectile}), fired
+ * {@value #SHOT_DELAY_TICKS} ticks into the shooting animation. It is spawned clear of the player's hitbox, as it
+ * detonates next to any living thing that isn't a Voidrake.
+ * <p>
+ * <b>Viruleon</b> sting (the mob's tail strike): after {@value #STING_DELAY_TICKS} ticks the stinger reaches
+ * {@value #STING_RANGE} blocks ahead; everything it skewers takes {@value #STING_DAMAGE} damage once and is held
+ * stunned for the rest of the strike ({@value #STING_HOLD_TICKS} ticks). Viruleon melee hits apply Venom (the mob's
+ * own 10 seconds, level II) to creatures not already envenomed.
+ * <p>
+ * Skarrier's Wrought, Voidrake and Viruleon animate with vanilla keyframe animations (public
+ * {@code animationStateN} fields); the client side of that lives in {@code TransformationRenderer}.
  */
 @Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class SkarrierCompat {
@@ -59,6 +88,22 @@ public final class SkarrierCompat {
             RegistryObject.createOptional(id("dragger"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
     public static final RegistryObject<Item> DRAGGER_SILK =
             RegistryObject.createOptional(id("dragger_silk"), Registries.ITEM, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> WROUGHT =
+            RegistryObject.createOptional(id("wrought"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<Item> WROUGHT_SCALE =
+            RegistryObject.createOptional(id("wrought_scale"), Registries.ITEM, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> VOIDRAKE =
+            RegistryObject.createOptional(id("voidrake"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<Item> VOID_SCALE =
+            RegistryObject.createOptional(id("void_scale"), Registries.ITEM, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> VIRULEON =
+            RegistryObject.createOptional(id("viruleon"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<Item> VENOM_SACK =
+            RegistryObject.createOptional(id("venom_sack"), Registries.ITEM, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> ENDER_BLAST_SMALL =
+            RegistryObject.createOptional(id("ender_blast_small_projectile"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<MobEffect> VENOM =
+            RegistryObject.createOptional(id("venom"), Registries.MOB_EFFECT, Sanguinaire.MOD_ID);
 
     private static final ResourceLocation WEB_PARTICLE = id("dragger_web_particle");
     private static final ResourceKey<DamageType> WEB_DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, id("dragger_web"));
@@ -72,6 +117,44 @@ public final class SkarrierCompat {
     private static final double MAX_TUG = 2.6D;
 
     private static final Map<UUID, Drag> DRAGS = new HashMap<>();
+
+    // Wrought shield: the mob winds up for 15 ticks and keeps its shield up until tick 100.
+    public static final int SHIELD_WINDUP_TICKS = 15;
+    public static final int SHIELD_TOTAL_TICKS = 100;
+    /** Player → game time the shield was raised. */
+    private static final Map<UUID, Long> SHIELDS = new HashMap<>();
+
+    // Voidrake shot: the mob fires on tick 14 of its 20-tick shooting animation; the player fires sooner, with the
+    // animation started part-way so the spit still lines up.
+    public static final int SHOT_DELAY_TICKS = 7;
+    public static final int SHOT_ANIMATION_OFFSET = 14 - SHOT_DELAY_TICKS;
+    public static final int SHOT_ANIMATION_TICKS = 20 - SHOT_ANIMATION_OFFSET;
+    private static final float SHOT_SPEED = 1.4F;
+    /** The blast goes off within a block of any living thing, so it starts this far beyond the hitbox. */
+    private static final double SHOT_CLEARANCE = 1.6D;
+    /** Player → game time the shot leaves. */
+    private static final Map<UUID, Long> SHOTS = new HashMap<>();
+
+    // Viruleon sting: the mob's 4-second tail strike skewers from tick 40 to 73; the player's starts 30 ticks in.
+    public static final int STING_ANIMATION_OFFSET = 30;
+    public static final int STING_DELAY_TICKS = 40 - STING_ANIMATION_OFFSET;
+    public static final int STING_HOLD_TICKS = 33;
+    public static final int STING_ANIMATION_TICKS = 80 - STING_ANIMATION_OFFSET;
+    public static final int STING_RANGE = 6;
+    public static final float STING_DAMAGE = 8.0F;
+    private static final Map<UUID, Sting> STINGS = new HashMap<>();
+    /** Viruleon bites: Venom for 10 seconds at level II, as the mob's own attacks. */
+    private static final int VENOM_TICKS = 200;
+    private static final int VENOM_AMPLIFIER = 1;
+
+    private static final class Sting {
+        final long startedAt;
+        final Set<Integer> skewered = new HashSet<>();
+
+        Sting(long startedAt) {
+            this.startedAt = startedAt;
+        }
+    }
 
     private record Drag(int targetId, long endsAt) {
     }
@@ -98,6 +181,9 @@ public final class SkarrierCompat {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
             return;
         }
+        tickShield(player);
+        tickShot(player);
+        tickSting(player);
         Drag drag = DRAGS.get(player.getUUID());
         if (drag == null) {
             return;
@@ -119,7 +205,157 @@ public final class SkarrierCompat {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        DRAGS.remove(event.getEntity().getUUID());
+        UUID id = event.getEntity().getUUID();
+        DRAGS.remove(id);
+        SHIELDS.remove(id);
+        SHOTS.remove(id);
+        STINGS.remove(id);
+    }
+
+    // ---- Wrought shield -------------------------------------------------------------------------------------
+
+    public static void startShield(ServerPlayer player) {
+        SHIELDS.put(player.getUUID(), player.level().getGameTime());
+    }
+
+    /** True once the shield is up (after the wind-up) and until it drops. */
+    public static boolean isShielding(Player player) {
+        Long since = SHIELDS.get(player.getUUID());
+        if (since == null) {
+            return false;
+        }
+        long elapsed = player.level().getGameTime() - since;
+        return elapsed >= SHIELD_WINDUP_TICKS && elapsed < SHIELD_TOTAL_TICKS;
+    }
+
+    private static void tickShield(ServerPlayer player) {
+        Long since = SHIELDS.get(player.getUUID());
+        if (since == null) {
+            return;
+        }
+        long elapsed = player.level().getGameTime() - since;
+        if (elapsed >= SHIELD_TOTAL_TICKS || TransformationManager.getActive(player) != MutationType.WROUGHT) {
+            SHIELDS.remove(player.getUUID());
+            return;
+        }
+        // Planted behind the shield, like the mob (which slows itself the same way).
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5, 1, false, false, false));
+        if (elapsed == SHIELD_WINDUP_TICKS) {
+            playSound(player, "block.nether_wart.break", 1.8F, 1.5F);
+            playSound(player, "block.basalt.break", 1.8F, 1.0F);
+        }
+    }
+
+    /** A raised Wrought shield turns every blow aside (except damage nothing can stop, such as the void). */
+    @SubscribeEvent
+    public static void onAttacked(LivingAttackEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isShielding(player)
+                || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return;
+        }
+        event.setCanceled(true);
+        playSound(player, "block.anvil.land", 0.5F, 0.6F);
+        if (player.level() instanceof ServerLevel level) {
+            level.sendParticles(ParticleTypes.CRIT, player.getX(), player.getY(0.6D), player.getZ(), 8, 0.3D, 0.3D, 0.3D, 0.04D);
+        }
+    }
+
+    // ---- Voidrake shot --------------------------------------------------------------------------------------
+
+    public static void startShot(ServerPlayer player) {
+        SHOTS.put(player.getUUID(), player.level().getGameTime() + SHOT_DELAY_TICKS);
+    }
+
+    private static void tickShot(ServerPlayer player) {
+        Long fireAt = SHOTS.get(player.getUUID());
+        if (fireAt == null || player.level().getGameTime() < fireAt) {
+            return;
+        }
+        SHOTS.remove(player.getUUID());
+        if (TransformationManager.getActive(player) != MutationType.VOIDRAKE || !ENDER_BLAST_SMALL.isPresent()
+                || !(ENDER_BLAST_SMALL.get().create(player.level()) instanceof AbstractArrow blast)) {
+            return;
+        }
+        Vec3 look = player.getLookAngle();
+        Vec3 from = player.getEyePosition().add(look.scale(player.getBbWidth() * 0.5D + SHOT_CLEARANCE));
+        // As the mob's own shot: no arrow damage (the blast does the harm), no knockback, silent, piercing.
+        blast.setOwner(player);
+        blast.setBaseDamage(0.0D);
+        blast.setKnockback(0);
+        blast.setSilent(true);
+        blast.setPierceLevel((byte) 1);
+        blast.setPos(from.x, from.y - 0.1D, from.z);
+        blast.shoot(look.x, look.y, look.z, SHOT_SPEED, 0.0F);
+        player.level().addFreshEntity(blast);
+        playSound(player, "entity.ender_dragon.shoot", 2.0F, 0.5F);
+    }
+
+    // ---- Viruleon sting -------------------------------------------------------------------------------------
+
+    public static void startSting(ServerPlayer player) {
+        STINGS.put(player.getUUID(), new Sting(player.level().getGameTime()));
+    }
+
+    private static void tickSting(ServerPlayer player) {
+        Sting sting = STINGS.get(player.getUUID());
+        if (sting == null) {
+            return;
+        }
+        long elapsed = player.level().getGameTime() - sting.startedAt;
+        if (elapsed >= STING_DELAY_TICKS + STING_HOLD_TICKS || TransformationManager.getActive(player) != MutationType.VIRULEON) {
+            STINGS.remove(player.getUUID());
+            return;
+        }
+        // Braced for the strike, like the mob.
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5, 3, false, false, false));
+        if (elapsed < STING_DELAY_TICKS) {
+            return;
+        }
+        if (elapsed == STING_DELAY_TICKS) {
+            playSound(player, "block.nether_wart.break", 0.75F, 1.0F);
+            playSound(player, "entity.evoker_fangs.attack", 0.75F, 1.0F);
+        }
+        Vec3 look = player.getLookAngle();
+        Vec3 origin = player.position().add(0.0D, player.getBbHeight() * 0.5D, 0.0D);
+        Set<LivingEntity> reached = new HashSet<>();
+        for (int step = 1; step <= STING_RANGE; step++) {
+            Vec3 point = origin.add(look.scale(step));
+            reached.addAll(player.level().getEntitiesOfClass(LivingEntity.class, new AABB(point, point).inflate(1.0D),
+                    entity -> entity != player && entity.isAlive() && !entity.isSpectator()));
+        }
+        for (LivingEntity victim : reached) {
+            if (sting.skewered.add(victim.getId())) {
+                victim.hurt(player.damageSources().mobAttack(player), STING_DAMAGE);
+            }
+        }
+        // Everything on the stinger stays pinned (the mob's Slowness X) until the strike ends.
+        for (int id : sting.skewered) {
+            if (player.level().getEntity(id) instanceof LivingEntity victim && victim.isAlive()) {
+                victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 9, false, true, true), player);
+                victim.setDeltaMovement(0.0D, Math.min(victim.getDeltaMovement().y, 0.0D), 0.0D);
+                victim.hurtMarked = true;
+            }
+        }
+    }
+
+    /** Viruleon bites envenom whatever isn't envenomed already. */
+    @SubscribeEvent
+    public static void onMeleeHit(LivingHurtEvent event) {
+        LivingEntity target = event.getEntity();
+        if (target.level().isClientSide() || !VENOM.isPresent() || !event.getSource().is(DamageTypes.PLAYER_ATTACK)
+                || !(event.getSource().getEntity() instanceof Player attacker) || event.getSource().getDirectEntity() != attacker
+                || attacker == target || !TransformationManager.hasTrait(attacker, MutationTrait.VENOM_ON_HIT)
+                || target.hasEffect(VENOM.get())) {
+            return;
+        }
+        target.addEffect(new MobEffectInstance(VENOM.get(), VENOM_TICKS, VENOM_AMPLIFIER), attacker);
+    }
+
+    private static void playSound(ServerPlayer player, String soundId, float volume, float pitch) {
+        SoundEvent sound = ForgeRegistries.SOUND_EVENTS.getValue(new ResourceLocation(soundId));
+        if (sound != null) {
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(), sound, SoundSource.PLAYERS, volume, pitch);
+        }
     }
 
     /** One haul towards the player (like the mob: a sharp horizontal yank with a little lift), plus the web's sting. */

@@ -54,9 +54,19 @@ public enum MutationType {
     ENDER_DRAGON("ender_dragon", 0x2A1238, 30, ModItems.DRACONIC_SCALES, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
 
     // ---- Compatibility: only available while the named mod is installed (see compat/) ---------------------------
+    // Skarrier Mobs serums last 60 seconds.
     /** Skarrier Mobs' Dragger. */
-    DRAGGER("dragger", 0x6E5A8C, 30, CompatMods.SKARRIER_MOBS,
-            ModItems.SPIDER_GLAND, ModItems.CHITIN_PLATE, SkarrierCompat.DRAGGER_SILK);
+    DRAGGER("dragger", 0x6E5A8C, 60, CompatMods.SKARRIER_MOBS,
+            ModItems.SPIDER_GLAND, ModItems.CHITIN_PLATE, SkarrierCompat.DRAGGER_SILK),
+    /** Skarrier Mobs' Wrought. */
+    WROUGHT("wrought", 0x6B7078, 60, CompatMods.SKARRIER_MOBS,
+            SkarrierCompat.WROUGHT_SCALE, ModItems.ROTTEN_BRAIN, ModItems.GIANT_TOOTH),
+    /** Skarrier Mobs' Voidrake. */
+    VOIDRAKE("voidrake", 0x3B1C5A, 60, CompatMods.SKARRIER_MOBS,
+            SkarrierCompat.VOID_SCALE, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
+    /** Skarrier Mobs' Viruleon. */
+    VIRULEON("viruleon", 0x7FA33A, 60, CompatMods.SKARRIER_MOBS,
+            SkarrierCompat.VENOM_SACK, ModItems.VENOM_FANG, ModItems.CHITIN_PLATE);
 
     private static final Map<String, MutationType> BY_ID = new HashMap<>();
 
@@ -232,7 +242,7 @@ public enum MutationType {
                         ENDER_DRAGON_DAMAGE, TransformationStats.MOB_ATTACK_SPEED);
             }
             // Compatibility creatures: the mob's own attributes, like the vanilla forms.
-            case DRAGGER -> TransformationStats.ofMob(getAppearance(), true);
+            case DRAGGER, WROUGHT, VOIDRAKE, VIRULEON -> TransformationStats.ofMob(getAppearance(), true);
         };
     }
 
@@ -304,7 +314,9 @@ public enum MutationType {
             case RAVAGER -> EnumSet.of(MutationTrait.IGNORED_BY_ILLAGERS);
             case ENDER_DRAGON -> EnumSet.of(MutationTrait.FLIGHT, MutationTrait.FIRE_IMMUNE, MutationTrait.DRAGON_REPULSION,
                     MutationTrait.CRYSTAL_HEALING);
-            case DRAGGER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
+            case DRAGGER, WROUGHT -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
+            case VOIDRAKE -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.FLIGHT);
+            case VIRULEON -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.VENOM_ON_HIT);
         };
     }
 
@@ -341,6 +353,9 @@ public enum MutationType {
             case RAVAGER -> EntityType.RAVAGER;
             case ENDER_DRAGON -> EntityType.ENDER_DRAGON;
             case DRAGGER -> compatAppearance(SkarrierCompat.DRAGGER);
+            case WROUGHT -> compatAppearance(SkarrierCompat.WROUGHT);
+            case VOIDRAKE -> compatAppearance(SkarrierCompat.VOIDRAKE);
+            case VIRULEON -> compatAppearance(SkarrierCompat.VIRULEON);
             case GOATMAN, ROTTING_ABOMINATION, FADEHOUND -> null;
         };
     }
@@ -365,7 +380,9 @@ public enum MutationType {
             case GOAT -> SoundEvents.GOAT_HURT;
             case RAVAGER -> SoundEvents.RAVAGER_HURT;
             case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_HURT;
-            case DRAGGER -> SoundEvents.SPIDER_HURT; // the Dragger uses spider sounds
+            case DRAGGER, VIRULEON -> SoundEvents.SPIDER_HURT; // both use spider sounds
+            case WROUGHT -> SoundEvents.GENERIC_HURT;
+            case VOIDRAKE -> SoundEvents.ENDER_DRAGON_HURT;
             case GOATMAN -> SoundEvents.GOAT_HURT;
             case ROTTING_ABOMINATION -> SoundEvents.HUSK_HURT;
             case FADEHOUND -> SoundEvents.ENDERMAN_HURT;
@@ -424,18 +441,18 @@ public enum MutationType {
             case ZOMBIE -> new StepSound(SoundEvents.ZOMBIE_STEP, 0.15F);
             case HUSK -> new StepSound(SoundEvents.HUSK_STEP, 0.15F);
             case DROWNED -> new StepSound(SoundEvents.DROWNED_STEP, 0.15F);
-            case SPIDER, VENOMOUS_SPIDER, DRAGGER -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
+            case SPIDER, VENOMOUS_SPIDER, DRAGGER, VIRULEON -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
             case WOLF -> new StepSound(SoundEvents.WOLF_STEP, 0.15F);
             case GOAT -> new StepSound(SoundEvents.GOAT_STEP, 0.15F);
             case RAVAGER -> new StepSound(SoundEvents.RAVAGER_STEP, 0.15F);
             case WARDEN -> new StepSound(SoundEvents.WARDEN_STEP, 10.0F);
             case GUARDIAN -> inWater ? StepSound.SILENT : new StepSound(SoundEvents.GUARDIAN_FLOP, 0.6F);
             case ELDER_GUARDIAN -> inWater ? StepSound.SILENT : new StepSound(SoundEvents.ELDER_GUARDIAN_FLOP, 0.6F);
-            case PHANTOM, GHAST, ENDER_DRAGON -> StepSound.SILENT;
+            case PHANTOM, GHAST, ENDER_DRAGON, VOIDRAKE -> StepSound.SILENT;
             case GOATMAN -> new StepSound(ModSounds.GOATMAN_STEP.get(), CUSTOM_STEP_VOLUME);
             case ROTTING_ABOMINATION -> new StepSound(ModSounds.ABOMINATION_STEP.get(), CUSTOM_STEP_VOLUME);
             case FADEHOUND -> new StepSound(SoundEvents.WOLF_STEP, FADEHOUND_STEP_VOLUME, DEEP_PITCH); // a wolf's, much deeper
-            case CREEPER, ENDERMAN, VILLAGER -> null;
+            case CREEPER, ENDERMAN, VILLAGER, WROUGHT -> null;
         };
     }
 
@@ -446,7 +463,7 @@ public enum MutationType {
             case ZOMBIE -> SoundEvents.ZOMBIE_AMBIENT;
             case HUSK -> SoundEvents.HUSK_AMBIENT;
             case DROWNED -> inWater ? SoundEvents.DROWNED_AMBIENT_WATER : SoundEvents.DROWNED_AMBIENT;
-            case SPIDER, VENOMOUS_SPIDER, DRAGGER -> SoundEvents.SPIDER_AMBIENT;
+            case SPIDER, VENOMOUS_SPIDER, DRAGGER, VIRULEON -> SoundEvents.SPIDER_AMBIENT;
             case PHANTOM -> SoundEvents.PHANTOM_AMBIENT;
             case WARDEN -> SoundEvents.WARDEN_AMBIENT;
             case ENDERMAN -> SoundEvents.ENDERMAN_AMBIENT;
@@ -457,10 +474,10 @@ public enum MutationType {
             case WOLF -> SoundEvents.WOLF_AMBIENT;
             case GOAT -> SoundEvents.GOAT_AMBIENT;
             case RAVAGER -> SoundEvents.RAVAGER_AMBIENT;
-            case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_AMBIENT;
+            case ENDER_DRAGON, VOIDRAKE -> SoundEvents.ENDER_DRAGON_AMBIENT;
             case FADEHOUND -> ModSounds.FADEHOUND_AMBIENT.get();
             // Creepers are silent until they hiss; the Goatman and Abomination have a looping idle sound instead.
-            case CREEPER, GOATMAN, ROTTING_ABOMINATION -> null;
+            case CREEPER, GOATMAN, ROTTING_ABOMINATION, WROUGHT -> null;
         };
     }
 
@@ -554,6 +571,7 @@ public enum MutationType {
             case PHANTOM -> 0.025F;
             case GHAST -> 0.018F;
             case ENDER_DRAGON -> 0.04F;
+            case VOIDRAKE -> 0.035F;
             default -> 0.05F;
         };
     }
