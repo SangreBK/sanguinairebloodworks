@@ -202,6 +202,12 @@ public final class MutationAbilities {
     public static final int ANIMATION_VIRULEON_STING = 12;
     private static final String COOLDOWN_VIRULEON_STING = "viruleon_sting";
     private static final int VIRULEON_STING_COOLDOWN_TICKS = 8 * 20;
+    /** Skarrier's Hellamander: its fire-breathing animation. */
+    public static final int ANIMATION_HELLAMANDER_BREATH = 13;
+    /** Skarrier's Hellamander: shows its lit-up texture for the duration (0 ends it). */
+    public static final int ANIMATION_HELLAMANDER_IGNITED = 14;
+    private static final String COOLDOWN_HELLAMANDER_BREATH = "hellamander_breath";
+    private static final int HELLAMANDER_BREATH_COOLDOWN_TICKS = 10 * 20;
     /** How long the split lasts; the hound cannot be hurt for this long. */
     public static final int FADE_SPLIT_TICKS = 20;
     /** Dash trail: violet dust every quarter block along three streaks. */
@@ -295,6 +301,7 @@ public final class MutationAbilities {
             case WROUGHT -> wroughtShield(player);
             case VOIDRAKE -> voidrakeShot(player);
             case VIRULEON -> viruleonSting(player);
+            case HELLAMANDER -> hellamanderBreath(player);
             default -> {
                 // This transformation has no active ability.
             }
@@ -305,7 +312,7 @@ public final class MutationAbilities {
         return switch (type) {
             case CREEPER, WARDEN, ENDERMAN, GHAST, GUARDIAN, ELDER_GUARDIAN, VILLAGER,
                  GOATMAN, ROTTING_ABOMINATION, FADEHOUND, RAVAGER, SPIDER, VENOMOUS_SPIDER, ZOMBIE, HUSK, DROWNED,
-                 PHANTOM, GOAT, WOLF, ENDER_DRAGON, DRAGGER, WROUGHT, VOIDRAKE, VIRULEON -> true;
+                 PHANTOM, GOAT, WOLF, ENDER_DRAGON, DRAGGER, WROUGHT, VOIDRAKE, VIRULEON, HELLAMANDER -> true;
             default -> false;
         };
     }
@@ -759,8 +766,8 @@ public final class MutationAbilities {
      * once every few ticks.
      */
     public static void onEmptySwing(ServerPlayer player) {
-        if (TransformationManager.getActive(player) == MutationType.ROTTING_ABOMINATION) {
-            GoatmanAttacks.queueSlam(player); // the slam needs no target
+        if (GoatmanAttacks.hasAreaAttack(TransformationManager.getActive(player))) {
+            GoatmanAttacks.queueSlam(player); // the slam (or the Wrought's sweep) needs no target
             return;
         }
         if (TransformationManager.getActive(player) != MutationType.RAVAGER) {
@@ -1073,6 +1080,16 @@ public final class MutationAbilities {
         startCooldown(player, COOLDOWN_VIRULEON_STING, VIRULEON_STING_COOLDOWN_TICKS);
         com.sanguinaire.compat.skarrier.SkarrierCompat.startSting(player);
         ModNetwork.playAbilityAnimation(player, ANIMATION_VIRULEON_STING, com.sanguinaire.compat.skarrier.SkarrierCompat.STING_ANIMATION_TICKS);
+    }
+
+    /** Hellamander (Skarrier Mobs): after a wind-up, a stream of flame where the player looks. */
+    private static void hellamanderBreath(ServerPlayer player) {
+        if (!checkCooldown(player, COOLDOWN_HELLAMANDER_BREATH)) {
+            return;
+        }
+        startCooldown(player, COOLDOWN_HELLAMANDER_BREATH, HELLAMANDER_BREATH_COOLDOWN_TICKS);
+        com.sanguinaire.compat.skarrier.SkarrierCompat.startBreath(player);
+        ModNetwork.playAbilityAnimation(player, ANIMATION_HELLAMANDER_BREATH, com.sanguinaire.compat.skarrier.SkarrierCompat.BREATH_ANIMATION_TICKS);
     }
 
     // ---- Targeting -------------------------------------------------------------------------------------------

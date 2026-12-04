@@ -4,7 +4,10 @@ import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.compat.CompatMods;
 import com.sanguinaire.mutation.MutationTrait;
 import com.sanguinaire.mutation.MutationType;
+import com.sanguinaire.mutation.MutationAbilities;
 import com.sanguinaire.mutation.TransformationManager;
+import com.sanguinaire.network.ModNetwork;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
@@ -19,7 +22,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
@@ -28,11 +33,13 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -77,7 +84,17 @@ import java.util.UUID;
  * stunned for the rest of the strike ({@value #STING_HOLD_TICKS} ticks). Viruleon melee hits apply Venom (the mob's
  * own 10 seconds, level II) to creatures not already envenomed.
  * <p>
- * Skarrier's Wrought, Voidrake and Viruleon animate with vanilla keyframe animations (public
+ * <b>Wrought</b> melee (its "strike"): handled by {@code GoatmanAttacks} like the Abomination's slam — the blow lands
+ * {@value #WROUGHT_HIT_DELAY_TICKS} ticks into the {@value #WROUGHT_ATTACK_TICKS}-tick animation and no other attack is
+ * possible until it ends; {@link #wroughtStrike} is the blow itself.
+ * <p>
+ * <b>Hellamander</b>: ignited for {@value #IGNITION_TICKS} ticks after touching fire or lava (the mob's
+ * {@code ignites_hellamander} block tag) or being hit by fire. Melee hits apply Fire Hex to creatures without it, and
+ * while ignited also set them alight. Flamethrower: the mob's {@code hellamander_fire_breath} projectiles after a
+ * wind-up, hitting harder while ignited. The ignited look (the mob's lit texture) is sent to clients as an ability
+ * animation.
+ * <p>
+ * Skarrier's Wrought, Voidrake, Viruleon and Hellamander animate with vanilla keyframe animations (public
  * {@code animationStateN} fields); the client side of that lives in {@code TransformationRenderer}.
  */
 @Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
@@ -102,6 +119,16 @@ public final class SkarrierCompat {
             RegistryObject.createOptional(id("venom_sack"), Registries.ITEM, Sanguinaire.MOD_ID);
     public static final RegistryObject<EntityType<?>> ENDER_BLAST_SMALL =
             RegistryObject.createOptional(id("ender_blast_small_projectile"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> HELLAMANDER =
+            RegistryObject.createOptional(id("hellamander"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<Item> MAGMADERMIS =
+            RegistryObject.createOptional(id("magmadermis"), Registries.ITEM, Sanguinaire.MOD_ID);
+    public static final RegistryObject<EntityType<?>> HELLAMANDER_FIRE_BREATH =
+            RegistryObject.createOptional(id("hellamander_fire_breath"), Registries.ENTITY_TYPE, Sanguinaire.MOD_ID);
+    public static final RegistryObject<MobEffect> FIRE_HEX =
+            RegistryObject.createOptional(id("fire_hex"), Registries.MOB_EFFECT, Sanguinaire.MOD_ID);
+    public static final RegistryObject<MobEffect> QUAKE_VISUAL =
+            RegistryObject.createOptional(id("quake_visual_effect"), Registries.MOB_EFFECT, Sanguinaire.MOD_ID);
     public static final RegistryObject<MobEffect> VENOM =
             RegistryObject.createOptional(id("venom"), Registries.MOB_EFFECT, Sanguinaire.MOD_ID);
 
@@ -147,6 +174,38 @@ public final class SkarrierCompat {
     private static final int VENOM_TICKS = 200;
     private static final int VENOM_AMPLIFIER = 1;
 
+    // Wrought strike: a 2.6 s animation; the blow lands on tick 35, 1.75 blocks ahead, reaching 2 blocks around.
+    public static final int WROUGHT_ATTACK_TICKS = 52;
+    public static final int WROUGHT_HIT_DELAY_TICKS = 35;
+    private static final double STRIKE_DISTANCE = 1.75D;
+    private static final double STRIKE_RADIUS = 2.0D;
+    /** The mob's blow: its attack damage +7, or +3 into a raised shield (which it knocks out of use for 5 s). */
+    private static final float STRIKE_BONUS = 7.0F;
+    private static final float STRIKE_SHIELD_BONUS = 3.0F;
+    private static final int STRIKE_SHIELD_DISABLE_TICKS = 100;
+
+    // Hellamander.
+    public static final int IGNITION_TICKS = 240;
+    private static final TagKey<Block> IGNITES_HELLAMANDER = BlockTags.create(id("ignites_hellamander"));
+    private static final int IGNITION_RESEND_TICKS = 20;
+    private static final int FIRE_HEX_TICKS = 300;
+    private static final int IGNITED_HIT_FIRE_SECONDS = 3;
+    /** Player → game time the ignition ends; and when the last update about it went out. */
+    private static final Map<UUID, Long> IGNITED_UNTIL = new HashMap<>();
+    private static final Map<UUID, Long> IGNITION_SENT_AT = new HashMap<>();
+    // Flamethrower: the mob breathes from tick 52 to 108 of a 120-tick action; the player's wind-up is shorter, with
+    // the 6-second animation entered part-way.
+    public static final int BREATH_ANIMATION_OFFSET = 32;
+    public static final int BREATH_START_TICKS = 52 - BREATH_ANIMATION_OFFSET;
+    public static final int BREATH_END_TICKS = 108 - BREATH_ANIMATION_OFFSET;
+    public static final int BREATH_ANIMATION_TICKS = 120 - BREATH_ANIMATION_OFFSET;
+    private static final float BREATH_SPEED = 0.7F;
+    private static final float BREATH_SPREAD = 3.0F;
+    /** Each flame does 1 on impact and then the mob's 6 fire damage; while ignited, impacts hit this hard instead. */
+    private static final float IGNITED_BREATH_DAMAGE = 9.0F;
+    /** Player → game time the flamethrower started. */
+    private static final Map<UUID, Long> BREATHS = new HashMap<>();
+
     private static final class Sting {
         final long startedAt;
         final Set<Integer> skewered = new HashSet<>();
@@ -184,6 +243,7 @@ public final class SkarrierCompat {
         tickShield(player);
         tickShot(player);
         tickSting(player);
+        tickHellamander(player);
         Drag drag = DRAGS.get(player.getUUID());
         if (drag == null) {
             return;
@@ -210,6 +270,175 @@ public final class SkarrierCompat {
         SHIELDS.remove(id);
         SHOTS.remove(id);
         STINGS.remove(id);
+        IGNITED_UNTIL.remove(id);
+        IGNITION_SENT_AT.remove(id);
+        BREATHS.remove(id);
+    }
+
+    // ---- Wrought strike -------------------------------------------------------------------------------------
+
+    /**
+     * The Wrought's blow (called by {@code GoatmanAttacks} when it lands): everything within reach in front takes the
+     * player's attack damage +7 (+3 if it blocks with a shield, which is knocked out of use), is shaken and nudged
+     * forward, with the mob's crunch, sweep sound and sweep particles.
+     */
+    public static void wroughtStrike(ServerPlayer player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        Vec3 look = player.getLookAngle();
+        Vec3 flat = new Vec3(look.x, 0.0D, look.z).normalize();
+        Vec3 centre = player.position().add(0.0D, player.getBbHeight() * 0.4D, 0.0D)
+                .add(flat.scale(player.getBbWidth() * 0.5D + STRIKE_DISTANCE));
+        float attack = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        boolean hitSomething = false;
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, new AABB(centre, centre).inflate(STRIKE_RADIUS),
+                entity -> entity != player && entity.isAlive() && !entity.isSpectator() && !player.isAlliedTo(entity)
+                        && entity.getType() != WROUGHT.orElse(null))) {
+            boolean shielded = victim.isBlocking();
+            victim.hurt(player.damageSources().playerAttack(player), attack + (shielded ? STRIKE_SHIELD_BONUS : STRIKE_BONUS));
+            victim.push(flat.x * 0.15D, 0.15D, flat.z * 0.15D);
+            victim.hurtMarked = true;
+            if (shielded && victim instanceof Player blocker) {
+                blocker.getCooldowns().addCooldown(blocker.getUseItem().getItem(), STRIKE_SHIELD_DISABLE_TICKS);
+                blocker.stopUsingItem();
+                level.broadcastEntityEvent(blocker, (byte) 30); // shield break
+                playSound(player, "item.shield.break", 1.4F, 0.55F);
+            }
+            if (QUAKE_VISUAL.isPresent()) {
+                victim.addEffect(new MobEffectInstance(QUAKE_VISUAL.get(), 14, 8, false, false), player);
+            }
+            hitSomething = true;
+        }
+        if (hitSomething) {
+            playSound(player, "block.nether_wart.break", 2.0F, 0.75F);
+            playSound(player, "block.basalt.break", 2.0F, 0.5F);
+        }
+        for (int i = -1; i <= 1; i++) {
+            Vec3 side = new Vec3(-flat.z, 0.0D, flat.x).scale(i * 1.2D);
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, centre.x + side.x, centre.y, centre.z + side.z, 1, 0.3D, 0.02D, 0.3D, 0.01D);
+        }
+        playSound(player, "entity.player.attack.sweep", 2.6F, 0.2F);
+    }
+
+    // ---- Hellamander ----------------------------------------------------------------------------------------
+
+    public static boolean isIgnited(Player player) {
+        Long until = IGNITED_UNTIL.get(player.getUUID());
+        return until != null && player.level().getGameTime() < until;
+    }
+
+    private static void ignite(ServerPlayer player) {
+        long now = player.level().getGameTime();
+        boolean wasIgnited = isIgnited(player);
+        IGNITED_UNTIL.put(player.getUUID(), now + IGNITION_TICKS);
+        Long sent = IGNITION_SENT_AT.get(player.getUUID());
+        if (!wasIgnited || sent == null || now - sent >= IGNITION_RESEND_TICKS) {
+            IGNITION_SENT_AT.put(player.getUUID(), now);
+            ModNetwork.playAbilityAnimation(player, MutationAbilities.ANIMATION_HELLAMANDER_IGNITED, IGNITION_TICKS);
+        }
+    }
+
+    private static void tickHellamander(ServerPlayer player) {
+        if (TransformationManager.getActive(player) != MutationType.HELLAMANDER) {
+            if (IGNITED_UNTIL.remove(player.getUUID()) != null) {
+                ModNetwork.playAbilityAnimation(player, MutationAbilities.ANIMATION_HELLAMANDER_IGNITED, 0);
+            }
+            BREATHS.remove(player.getUUID());
+            return;
+        }
+        // Like the mob: fire or lava close by lights it up.
+        BlockPos feet = player.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, -2, -2), feet.offset(1, 1, 1))) {
+            if (player.level().getBlockState(pos).is(IGNITES_HELLAMANDER)) {
+                ignite(player);
+                break;
+            }
+        }
+        Long started = BREATHS.get(player.getUUID());
+        if (started == null) {
+            return;
+        }
+        long elapsed = player.level().getGameTime() - started;
+        if (elapsed >= BREATH_ANIMATION_TICKS) {
+            BREATHS.remove(player.getUUID());
+            return;
+        }
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5, 2, false, false, false));
+        Vec3 look = player.getLookAngle();
+        Vec3 mouth = player.getEyePosition().add(look.scale(player.getBbWidth() * 0.5D + 0.4D));
+        if (elapsed < BREATH_START_TICKS) {
+            // Wind-up: flames gather in the mouth.
+            if (player.level() instanceof ServerLevel level && player.getRandom().nextFloat() < 0.8F) {
+                level.sendParticles(searingFlame(), mouth.x, mouth.y, mouth.z, 1 + player.getRandom().nextInt(2), 0.2D, 0.2D, 0.2D, 0.03D);
+            }
+            return;
+        }
+        if (elapsed >= BREATH_END_TICKS || elapsed % 2 != 0 || !HELLAMANDER_FIRE_BREATH.isPresent()) {
+            return;
+        }
+        int flames = 1 + player.getRandom().nextInt(3);
+        for (int i = 0; i < flames; i++) {
+            if (!(HELLAMANDER_FIRE_BREATH.get().create(player.level()) instanceof AbstractArrow flame)) {
+                return;
+            }
+            flame.setOwner(player);
+            flame.setBaseDamage(1.0D);
+            flame.setKnockback(0);
+            flame.setSilent(true);
+            flame.setPierceLevel((byte) 20);
+            flame.setPos(mouth.x, mouth.y - 0.1D, mouth.z);
+            flame.shoot(look.x, look.y, look.z, BREATH_SPEED, BREATH_SPREAD);
+            player.level().addFreshEntity(flame);
+        }
+        playSound(player, "entity.blaze.shoot", 0.5F, 0.3F);
+    }
+
+    public static void startBreath(ServerPlayer player) {
+        BREATHS.put(player.getUUID(), player.level().getGameTime());
+    }
+
+    private static ParticleOptions searingFlame() {
+        return ForgeRegistries.PARTICLE_TYPES.getValue(id("searing_flame")) instanceof ParticleOptions options
+                ? options : ParticleTypes.FLAME;
+    }
+
+    /** Fire that a Hellamander shrugs off still lights it up (seen even when another handler cancels the damage). */
+    @SubscribeEvent(receiveCanceled = true)
+    public static void onFireHit(LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getSource().is(DamageTypeTags.IS_FIRE)
+                && TransformationManager.getActive(player) == MutationType.HELLAMANDER) {
+            ignite(player);
+        }
+    }
+
+    /** Hellamander bites: Fire Hex on whatever lacks it (stronger while ignited), and while ignited they burn too. */
+    @SubscribeEvent
+    public static void onHellamanderHit(LivingHurtEvent event) {
+        LivingEntity target = event.getEntity();
+        DamageSource source = event.getSource();
+        if (target.level().isClientSide()) {
+            return;
+        }
+        // The flamethrower hits harder while ignited.
+        Entity direct = source.getDirectEntity();
+        if (direct != null && HELLAMANDER_FIRE_BREATH.isPresent() && direct.getType() == HELLAMANDER_FIRE_BREATH.get()
+                && source.getEntity() instanceof Player owner && TransformationManager.getActive(owner) == MutationType.HELLAMANDER
+                && isIgnited(owner)) {
+            event.setAmount(Math.max(event.getAmount(), IGNITED_BREATH_DAMAGE));
+            return;
+        }
+        if (!source.is(DamageTypes.PLAYER_ATTACK) || !(source.getEntity() instanceof Player attacker) || direct != attacker
+                || attacker == target || !TransformationManager.hasTrait(attacker, MutationTrait.FIRE_HEX_ON_HIT)) {
+            return;
+        }
+        boolean ignited = isIgnited(attacker);
+        if (FIRE_HEX.isPresent() && !target.hasEffect(FIRE_HEX.get())) {
+            target.addEffect(new MobEffectInstance(FIRE_HEX.get(), FIRE_HEX_TICKS, ignited ? 1 : 0), attacker);
+        }
+        if (ignited) {
+            target.setSecondsOnFire(IGNITED_HIT_FIRE_SECONDS);
+        }
     }
 
     // ---- Wrought shield -------------------------------------------------------------------------------------

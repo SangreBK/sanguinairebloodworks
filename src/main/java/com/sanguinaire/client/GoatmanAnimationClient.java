@@ -138,7 +138,7 @@ public final class GoatmanAnimationClient {
                 || !GoatmanAttacks.hasDelayedAttack(TransformationManager.getActive(minecraft.player))) {
             return;
         }
-        boolean abomination = TransformationManager.getActive(minecraft.player) == MutationType.ROTTING_ABOMINATION;
+        boolean abomination = GoatmanAttacks.hasAreaAttack(TransformationManager.getActive(minecraft.player));
         boolean block = minecraft.hitResult != null && minecraft.hitResult.getType() == HitResult.Type.BLOCK;
         long now = minecraft.level.getGameTime();
         if (block && (!abomination || now < attackReadyAt)) {

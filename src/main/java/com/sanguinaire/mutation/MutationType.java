@@ -66,7 +66,10 @@ public enum MutationType {
             SkarrierCompat.VOID_SCALE, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
     /** Skarrier Mobs' Viruleon. */
     VIRULEON("viruleon", 0x7FA33A, 60, CompatMods.SKARRIER_MOBS,
-            SkarrierCompat.VENOM_SACK, ModItems.VENOM_FANG, ModItems.CHITIN_PLATE);
+            SkarrierCompat.VENOM_SACK, ModItems.VENOM_FANG, ModItems.CHITIN_PLATE),
+    /** Skarrier Mobs' Hellamander. */
+    HELLAMANDER("hellamander", 0xD9531E, 60, CompatMods.SKARRIER_MOBS,
+            SkarrierCompat.MAGMADERMIS, ModItems.CHARRED_EYE, ModItems.HOLLOW_RIB);
 
     private static final Map<String, MutationType> BY_ID = new HashMap<>();
 
@@ -242,7 +245,7 @@ public enum MutationType {
                         ENDER_DRAGON_DAMAGE, TransformationStats.MOB_ATTACK_SPEED);
             }
             // Compatibility creatures: the mob's own attributes, like the vanilla forms.
-            case DRAGGER, WROUGHT, VOIDRAKE, VIRULEON -> TransformationStats.ofMob(getAppearance(), true);
+            case DRAGGER, WROUGHT, VOIDRAKE, VIRULEON, HELLAMANDER -> TransformationStats.ofMob(getAppearance(), true);
         };
     }
 
@@ -314,7 +317,10 @@ public enum MutationType {
             case RAVAGER -> EnumSet.of(MutationTrait.IGNORED_BY_ILLAGERS);
             case ENDER_DRAGON -> EnumSet.of(MutationTrait.FLIGHT, MutationTrait.FIRE_IMMUNE, MutationTrait.DRAGON_REPULSION,
                     MutationTrait.CRYSTAL_HEALING);
-            case DRAGGER, WROUGHT -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
+            case DRAGGER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
+            case WROUGHT -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.CANNOT_JUMP, MutationTrait.STEP_UP);
+            case HELLAMANDER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.CANNOT_JUMP, MutationTrait.STEP_UP,
+                    MutationTrait.FIRE_IMMUNE, MutationTrait.FIRE_HEX_ON_HIT);
             case VOIDRAKE -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.FLIGHT);
             case VIRULEON -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.VENOM_ON_HIT);
         };
@@ -356,6 +362,7 @@ public enum MutationType {
             case WROUGHT -> compatAppearance(SkarrierCompat.WROUGHT);
             case VOIDRAKE -> compatAppearance(SkarrierCompat.VOIDRAKE);
             case VIRULEON -> compatAppearance(SkarrierCompat.VIRULEON);
+            case HELLAMANDER -> compatAppearance(SkarrierCompat.HELLAMANDER);
             case GOATMAN, ROTTING_ABOMINATION, FADEHOUND -> null;
         };
     }
@@ -381,7 +388,7 @@ public enum MutationType {
             case RAVAGER -> SoundEvents.RAVAGER_HURT;
             case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_HURT;
             case DRAGGER, VIRULEON -> SoundEvents.SPIDER_HURT; // both use spider sounds
-            case WROUGHT -> SoundEvents.GENERIC_HURT;
+            case WROUGHT, HELLAMANDER -> SoundEvents.GENERIC_HURT;
             case VOIDRAKE -> SoundEvents.ENDER_DRAGON_HURT;
             case GOATMAN -> SoundEvents.GOAT_HURT;
             case ROTTING_ABOMINATION -> SoundEvents.HUSK_HURT;
@@ -452,7 +459,7 @@ public enum MutationType {
             case GOATMAN -> new StepSound(ModSounds.GOATMAN_STEP.get(), CUSTOM_STEP_VOLUME);
             case ROTTING_ABOMINATION -> new StepSound(ModSounds.ABOMINATION_STEP.get(), CUSTOM_STEP_VOLUME);
             case FADEHOUND -> new StepSound(SoundEvents.WOLF_STEP, FADEHOUND_STEP_VOLUME, DEEP_PITCH); // a wolf's, much deeper
-            case CREEPER, ENDERMAN, VILLAGER, WROUGHT -> null;
+            case CREEPER, ENDERMAN, VILLAGER, WROUGHT, HELLAMANDER -> null;
         };
     }
 
@@ -477,7 +484,7 @@ public enum MutationType {
             case ENDER_DRAGON, VOIDRAKE -> SoundEvents.ENDER_DRAGON_AMBIENT;
             case FADEHOUND -> ModSounds.FADEHOUND_AMBIENT.get();
             // Creepers are silent until they hiss; the Goatman and Abomination have a looping idle sound instead.
-            case CREEPER, GOATMAN, ROTTING_ABOMINATION, WROUGHT -> null;
+            case CREEPER, GOATMAN, ROTTING_ABOMINATION, WROUGHT, HELLAMANDER -> null;
         };
     }
 

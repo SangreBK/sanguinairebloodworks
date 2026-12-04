@@ -62,6 +62,10 @@
     {
       "id": "skarrier_mobs:venom_sack",
       "required": false
+    },
+    {
+      "id": "skarrier_mobs:magmadermis",
+      "required": false
     }
   ]
 }

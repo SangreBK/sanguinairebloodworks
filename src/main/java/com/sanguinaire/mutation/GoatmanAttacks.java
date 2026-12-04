@@ -129,15 +129,21 @@ public final class GoatmanAttacks {
      */
     public static void queueSlam(ServerPlayer player) {
         MinecraftServer server = player.getServer();
-        if (server == null || TransformationManager.getActive(player) != MutationType.ROTTING_ABOMINATION) {
+        MutationType type = TransformationManager.getActive(player);
+        if (server == null || !hasAreaAttack(type)) {
             return;
         }
         int now = server.getTickCount();
         if (now < READY_AT.getOrDefault(player.getUUID(), 0) || PENDING.containsKey(player.getUUID())) {
             return;
         }
-        READY_AT.put(player.getUUID(), now + ABOMINATION_ATTACK_ANIMATION_TICKS - SERVER_COOLDOWN_SLACK_TICKS);
-        PENDING.put(player.getUUID(), new PendingHit(NO_TARGET, now + ABOMINATION_HIT_DELAY_TICKS));
+        READY_AT.put(player.getUUID(), now + attackAnimationTicks(type) - SERVER_COOLDOWN_SLACK_TICKS);
+        PENDING.put(player.getUUID(), new PendingHit(NO_TARGET, now + hitDelayTicks(type)));
+    }
+
+    /** Forms whose blow lands as an area attack, even when swung at nothing: the Abomination and the Wrought. */
+    public static boolean hasAreaAttack(@Nullable MutationType type) {
+        return type == MutationType.ROTTING_ABOMINATION || type == MutationType.WROUGHT;
     }
 
     @SubscribeEvent
@@ -160,6 +166,10 @@ public final class GoatmanAttacks {
             }
             if (type == MutationType.ROTTING_ABOMINATION) {
                 slam(player, entry.getValue().targetId());
+                continue;
+            }
+            if (type == MutationType.WROUGHT) {
+                com.sanguinaire.compat.skarrier.SkarrierCompat.wroughtStrike(player); // its own sweeping blow
                 continue;
             }
             Entity target = player.level().getEntity(entry.getValue().targetId());
@@ -279,16 +289,23 @@ public final class GoatmanAttacks {
 
     /** Creatures whose melee hits wait for their attack animation: the Goatman, the Fade Hound, the Abomination. */
     public static boolean hasDelayedAttack(@Nullable MutationType type) {
-        return type == MutationType.GOATMAN || type == MutationType.FADEHOUND || type == MutationType.ROTTING_ABOMINATION;
+        return type == MutationType.GOATMAN || type == MutationType.FADEHOUND || type == MutationType.ROTTING_ABOMINATION
+                || type == MutationType.WROUGHT;
     }
 
     /** Length of the creature's attack animation, which is also the time between attacks. */
     public static int attackAnimationTicks(@Nullable MutationType type) {
+        if (type == MutationType.WROUGHT) {
+            return com.sanguinaire.compat.skarrier.SkarrierCompat.WROUGHT_ATTACK_TICKS;
+        }
         return type == MutationType.ROTTING_ABOMINATION ? ABOMINATION_ATTACK_ANIMATION_TICKS : ATTACK_ANIMATION_TICKS;
     }
 
     /** Ticks from the swing to the moment the hit lands. */
     public static int hitDelayTicks(@Nullable MutationType type) {
+        if (type == MutationType.WROUGHT) {
+            return com.sanguinaire.compat.skarrier.SkarrierCompat.WROUGHT_HIT_DELAY_TICKS;
+        }
         if (type == MutationType.FADEHOUND) {
             return FADEHOUND_HIT_DELAY_TICKS;
         }

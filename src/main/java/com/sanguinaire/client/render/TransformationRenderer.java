@@ -151,6 +151,10 @@ public final class TransformationRenderer {
     private static final Map<Class<?>, Map<String, Optional<java.lang.reflect.Field>>> ANIMATION_FIELDS = new HashMap<>();
     /** Every MCreator keyframe creature loops its idle (or flying) animation in this field. */
     private static final String IDLE_ANIMATION = "animationState0";
+    /** Player id → client game time until which a Hellamander player shows its lit-up texture. */
+    private static final Map<Integer, Long> IGNITED_UNTIL = new HashMap<>();
+    /** Entity class → its public static Boolean data accessor of that name, if any (looked up once). */
+    private static final Map<Class<?>, Map<String, Optional<EntityDataAccessor<Boolean>>>> FLAG_ACCESSORS = new HashMap<>();
 
     /**
      * One keyframe animation (an {@code animationStateN} field) shown from {@code start} to {@code end} (game time),
@@ -226,6 +230,14 @@ public final class TransformationRenderer {
         }
         if (kind == MutationAbilities.ANIMATION_VOIDRAKE_SHOT) {
             addCue(playerId, new KeyframeCue("animationState3", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.SHOT_ANIMATION_OFFSET));
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_HELLAMANDER_BREATH) {
+            addCue(playerId, new KeyframeCue("animationState5", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.BREATH_ANIMATION_OFFSET));
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_HELLAMANDER_IGNITED) {
+            IGNITED_UNTIL.put(playerId, gameTime + durationTicks);
             return;
         }
         if (kind == MutationAbilities.ANIMATION_VIRULEON_STING) {
@@ -986,10 +998,20 @@ public final class TransformationRenderer {
             return; // not a keyframe creature
         }
         idle.startIfStopped(puppet.tickCount);
+        // The Hellamander's lit-up skin (its renderer shows the ignited layer while this flag is set).
+        Long ignitedUntil = IGNITED_UNTIL.get(player.getId());
+        boolean ignited = ignitedUntil != null && gameTime < ignitedUntil;
+        if (!ignited) {
+            IGNITED_UNTIL.remove(player.getId());
+        }
+        setFlag(puppet, "DATA_IsIgnited", ignited);
         if (player.swinging && player.swingTime == 0) {
             MutationType type = TransformationManager.getActive(player);
             String attack = type == null ? null : meleeAnimation(type);
-            if (attack != null) {
+            List<KeyframeCue> current = KEYFRAME_CUES.get(player.getId());
+            boolean playing = current != null && attack != null
+                    && current.stream().anyMatch(cue -> cue.field.equals(attack) && gameTime < cue.end);
+            if (attack != null && !playing) {
                 addCue(player.getId(), new KeyframeCue(attack, gameTime, gameTime + meleeAnimationTicks(type), 0));
             }
         }
@@ -1023,6 +1045,7 @@ public final class TransformationRenderer {
             case WROUGHT -> "animationState2";  // attack_base1
             case VIRULEON -> "animationState3"; // attack
             case VOIDRAKE -> "animationState5"; // bite
+            case HELLAMANDER -> "animationState4"; // bite
             default -> null;
         };
     }
@@ -1031,9 +1054,33 @@ public final class TransformationRenderer {
     private static int meleeAnimationTicks(MutationType type) {
         return switch (type) {
             case WROUGHT -> 52;
-            case VIRULEON -> 11;
+            case VIRULEON, HELLAMANDER -> 11;
             default -> 7;
         };
+    }
+
+    /** Sets one of an MCreator creature's Boolean synced flags on the client copy (does nothing if it has none). */
+    @SuppressWarnings("unchecked")
+    private static void setFlag(LivingEntity entity, String name, boolean value) {
+        Optional<EntityDataAccessor<Boolean>> accessor = FLAG_ACCESSORS.computeIfAbsent(entity.getClass(), type -> new HashMap<>())
+                .computeIfAbsent(name, key -> {
+                    try {
+                        Object found = entity.getClass().getField(key).get(null);
+                        return found instanceof EntityDataAccessor<?> data ? Optional.of((EntityDataAccessor<Boolean>) data) : Optional.empty();
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        return Optional.empty();
+                    }
+                });
+        if (accessor.isEmpty()) {
+            return;
+        }
+        try {
+            if (!Boolean.valueOf(value).equals(entity.getEntityData().get(accessor.get()))) {
+                entity.getEntityData().set(accessor.get(), value);
+            }
+        } catch (RuntimeException ignored) {
+            // not a Boolean flag after all
+        }
     }
 
     @Nullable
@@ -1059,6 +1106,7 @@ public final class TransformationRenderer {
 
     private static void clearAll() {
         KEYFRAME_CUES.clear();
+        IGNITED_UNTIL.clear();
         PROCEDURE_ANIMATION_UNTIL.clear();
         PUPPETS.clear();
         PUPPET_SET.clear();
