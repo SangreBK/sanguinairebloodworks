@@ -44,8 +44,10 @@ public final class ModCreativeTabs {
                 for (ResearchNote note : ResearchNote.values()) {
                     output.accept(TornPageItem.create(note));
                 }
-                for (MutationType type : MutationType.values()) {
-                    output.accept(SerumItem.create(type));
+                for (MutationType type : MutationType.available()) {
+                    if (type.getCompatMod() == null) {
+                        output.accept(SerumItem.create(type));
+                    }
                 }
                 for (RegistryObject<Item> part : ModItems.BODY_PARTS) {
                     output.accept(part.get());
@@ -54,6 +56,12 @@ public final class ModCreativeTabs {
                 for (RegistryObject<net.minecraft.world.item.enchantment.Enchantment> enchantment : ModEnchantments.ENCHANTMENTS.getEntries()) {
                     output.accept(net.minecraft.world.item.EnchantedBookItem.createForEnchantment(
                             new net.minecraft.world.item.enchantment.EnchantmentInstance(enchantment.get(), enchantment.get().getMaxLevel())));
+                }
+                // Serums from other mods' creatures (only those installed) close the list, apart from Sanguinaire's own.
+                for (MutationType type : MutationType.available()) {
+                    if (type.getCompatMod() != null) {
+                        output.accept(SerumItem.create(type));
+                    }
                 }
             })
             .build());

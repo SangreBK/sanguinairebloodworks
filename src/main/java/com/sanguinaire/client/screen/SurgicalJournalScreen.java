@@ -127,6 +127,8 @@ public class SurgicalJournalScreen extends Screen {
         EQUIPMENT("category.equipment"),
         ENHANCING("category.enhancing"),
         TRANSFORMATIONS("category.transformations"),
+        /** Only listed while Skarrier Mobs is installed: transformation serums from its creatures. */
+        SKARRIER("category.skarrier"),
         BLOOD_TYPES("category.blood_types"),
         /** Only listed once the reader is hunted by Conscripts. */
         HUNT("category.hunt");
@@ -200,10 +202,15 @@ public class SurgicalJournalScreen extends Screen {
             }
         }
         List<Entry> transformations = new ArrayList<>();
+        List<Entry> skarrier = new ArrayList<>();
         if (player != null) {
             for (MutationType type : ResearchManager.getDiscovered(player)) {
-                transformations.add(new Entry("mutation:" + type.getId(), type.getDisplayName(),
-                        lines -> buildMutationEntry(lines, player, type)));
+                Entry entry = new Entry("mutation:" + type.getId(), type.getDisplayName(), lines -> buildMutationEntry(lines, player, type));
+                if (com.sanguinaire.compat.CompatMods.SKARRIER_MOBS.equals(type.getCompatMod())) {
+                    skarrier.add(entry);
+                } else if (type.getCompatMod() == null) {
+                    transformations.add(entry);
+                }
             }
         }
         List<Entry> bloodTypes = new ArrayList<>();
@@ -225,6 +232,10 @@ public class SurgicalJournalScreen extends Screen {
         bloodTypes.sort(alphabetical);
         categories.put(Category.ENHANCING, enhancing);
         categories.put(Category.TRANSFORMATIONS, transformations);
+        if (com.sanguinaire.compat.CompatMods.isLoaded(com.sanguinaire.compat.CompatMods.SKARRIER_MOBS)) {
+            skarrier.sort(alphabetical);
+            categories.put(Category.SKARRIER, skarrier);
+        }
         categories.put(Category.BLOOD_TYPES, bloodTypes);
         if (player != null && ResearchManager.isNoteUnlocked(player, ConscriptHunts.HUNT_JOURNAL_NOTE)) {
             List<Entry> hunt = new ArrayList<>();

@@ -46,6 +46,10 @@
     "sanguinaire:squirming_tail",
     "sanguinaire:draconic_scales",
     "sanguinaire:burning_gland",
-    "sanguinaire:end_membrane"
+    "sanguinaire:end_membrane",
+    {
+      "id": "skarrier_mobs:dragger_silk",
+      "required": false
+    }
   ]
 }

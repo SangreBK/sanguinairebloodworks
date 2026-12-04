@@ -3,6 +3,8 @@ package com.sanguinaire.mutation;
 import com.sanguinaire.config.SanguinaireConfig;
 
 import com.sanguinaire.Sanguinaire;
+import com.sanguinaire.compat.CompatMods;
+import com.sanguinaire.compat.skarrier.SkarrierCompat;
 import com.sanguinaire.registry.ModItems;
 import com.sanguinaire.registry.ModSounds;
 import net.minecraft.network.chat.Component;
@@ -49,7 +51,12 @@ public enum MutationType {
     WOLF("wolf", 0xA9A9A9, 30, ModItems.WOLF_FUR, ModItems.SHARP_FANGS, ModItems.CANINE_TONGUE),
     GOAT("goat", 0xD8CFBE, 30, ModItems.MOUNTAIN_TALLOW, ModItems.GOAT_FUR, ModItems.CLOVEN_HOOF),
     RAVAGER("ravager", 0x5C5650, 30, ModItems.ILLAGER_NOSE, ModItems.TOUGH_FLESH, ModItems.GIANT_TOOTH),
-    ENDER_DRAGON("ender_dragon", 0x2A1238, 30, ModItems.DRACONIC_SCALES, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE);
+    ENDER_DRAGON("ender_dragon", 0x2A1238, 30, ModItems.DRACONIC_SCALES, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
+
+    // ---- Compatibility: only available while the named mod is installed (see compat/) ---------------------------
+    /** Skarrier Mobs' Dragger. */
+    DRAGGER("dragger", 0x6E5A8C, 30, CompatMods.SKARRIER_MOBS,
+            ModItems.SPIDER_GLAND, ModItems.CHITIN_PLATE, SkarrierCompat.DRAGGER_SILK);
 
     private static final Map<String, MutationType> BY_ID = new HashMap<>();
 
@@ -63,15 +70,50 @@ public enum MutationType {
     private final int liquidColor;
     private final int durationSeconds;
     private final List<RegistryObject<Item>> ingredients;
+    /** The mod this transformation comes from (compatibility), or null for Sanguinaire's own. */
+    @Nullable
+    private final String compatMod;
     @Nullable
     private Set<MutationTrait> traitCache;
 
     @SafeVarargs
     MutationType(String id, int liquidColor, int durationSeconds, RegistryObject<Item>... ingredients) {
+        this(id, liquidColor, durationSeconds, null, ingredients);
+    }
+
+    @SafeVarargs
+    MutationType(String id, int liquidColor, int durationSeconds, @Nullable String compatMod, RegistryObject<Item>... ingredients) {
         this.id = id;
         this.liquidColor = liquidColor;
         this.durationSeconds = durationSeconds;
+        this.compatMod = compatMod;
         this.ingredients = List.of(ingredients);
+    }
+
+    /** The mod this transformation belongs to (null: Sanguinaire's own). */
+    @Nullable
+    public String getCompatMod() {
+        return compatMod;
+    }
+
+    /**
+     * Whether this transformation exists in this game: always for Sanguinaire's own, only with the mod installed for
+     * compatibility ones. Unavailable transformations never show up anywhere (journal, research, synthesizer, creative
+     * tab), and their serums read as unknown.
+     */
+    public boolean isAvailable() {
+        return compatMod == null || CompatMods.isLoaded(compatMod);
+    }
+
+    /** Every transformation available in this game, in declaration order. */
+    public static List<MutationType> available() {
+        List<MutationType> list = new ArrayList<>();
+        for (MutationType type : values()) {
+            if (type.isAvailable()) {
+                list.add(type);
+            }
+        }
+        return list;
     }
 
     public String getId() {
@@ -106,7 +148,8 @@ public enum MutationType {
 
     @Nullable
     public static MutationType byId(String id) {
-        return BY_ID.get(id);
+        MutationType type = BY_ID.get(id);
+        return type != null && type.isAvailable() ? type : null;
     }
 
     /** Journal text describing what the transformation grants. */
@@ -115,6 +158,9 @@ public enum MutationType {
     }
 
     public boolean usesIngredient(Item item) {
+        if (!isAvailable()) {
+            return false;
+        }
         for (RegistryObject<Item> ingredient : ingredients) {
             if (ingredient.get() == item) {
                 return true;
@@ -133,7 +179,7 @@ public enum MutationType {
         if (items.size() != 3) {
             return null;
         }
-        for (MutationType type : values()) {
+        for (MutationType type : available()) {
             List<Item> remaining = new ArrayList<>(items);
             boolean matches = true;
             for (RegistryObject<Item> ingredient : type.ingredients) {
@@ -185,6 +231,8 @@ public enum MutationType {
                 yield TransformationStats.of(dragon.maxHealth(), dragon.armor(), dragon.armorToughness(), 1.0D,
                         ENDER_DRAGON_DAMAGE, TransformationStats.MOB_ATTACK_SPEED);
             }
+            // Compatibility creatures: the mob's own attributes, like the vanilla forms.
+            case DRAGGER -> TransformationStats.ofMob(getAppearance(), true);
         };
     }
 
@@ -256,11 +304,19 @@ public enum MutationType {
             case RAVAGER -> EnumSet.of(MutationTrait.IGNORED_BY_ILLAGERS);
             case ENDER_DRAGON -> EnumSet.of(MutationTrait.FLIGHT, MutationTrait.FIRE_IMMUNE, MutationTrait.DRAGON_REPULSION,
                     MutationTrait.CRYSTAL_HEALING);
+            case DRAGGER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
         };
     }
 
     public boolean hasTrait(MutationTrait trait) {
         return getTraits().contains(trait);
+    }
+
+    /** A compatibility creature's entity type, looked up by id (null while its mod is missing). */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private EntityType<? extends LivingEntity> compatAppearance(RegistryObject<EntityType<?>> type) {
+        return isAvailable() && type.isPresent() ? (EntityType<? extends LivingEntity>) type.get() : null;
     }
 
     /** The vanilla mob this transformation is, or null for the custom creatures. */
@@ -284,6 +340,7 @@ public enum MutationType {
             case GOAT -> EntityType.GOAT;
             case RAVAGER -> EntityType.RAVAGER;
             case ENDER_DRAGON -> EntityType.ENDER_DRAGON;
+            case DRAGGER -> compatAppearance(SkarrierCompat.DRAGGER);
             case GOATMAN, ROTTING_ABOMINATION, FADEHOUND -> null;
         };
     }
@@ -308,6 +365,7 @@ public enum MutationType {
             case GOAT -> SoundEvents.GOAT_HURT;
             case RAVAGER -> SoundEvents.RAVAGER_HURT;
             case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_HURT;
+            case DRAGGER -> SoundEvents.SPIDER_HURT; // the Dragger uses spider sounds
             case GOATMAN -> SoundEvents.GOAT_HURT;
             case ROTTING_ABOMINATION -> SoundEvents.HUSK_HURT;
             case FADEHOUND -> SoundEvents.ENDERMAN_HURT;
@@ -366,7 +424,7 @@ public enum MutationType {
             case ZOMBIE -> new StepSound(SoundEvents.ZOMBIE_STEP, 0.15F);
             case HUSK -> new StepSound(SoundEvents.HUSK_STEP, 0.15F);
             case DROWNED -> new StepSound(SoundEvents.DROWNED_STEP, 0.15F);
-            case SPIDER, VENOMOUS_SPIDER -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
+            case SPIDER, VENOMOUS_SPIDER, DRAGGER -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
             case WOLF -> new StepSound(SoundEvents.WOLF_STEP, 0.15F);
             case GOAT -> new StepSound(SoundEvents.GOAT_STEP, 0.15F);
             case RAVAGER -> new StepSound(SoundEvents.RAVAGER_STEP, 0.15F);
@@ -388,7 +446,7 @@ public enum MutationType {
             case ZOMBIE -> SoundEvents.ZOMBIE_AMBIENT;
             case HUSK -> SoundEvents.HUSK_AMBIENT;
             case DROWNED -> inWater ? SoundEvents.DROWNED_AMBIENT_WATER : SoundEvents.DROWNED_AMBIENT;
-            case SPIDER, VENOMOUS_SPIDER -> SoundEvents.SPIDER_AMBIENT;
+            case SPIDER, VENOMOUS_SPIDER, DRAGGER -> SoundEvents.SPIDER_AMBIENT;
             case PHANTOM -> SoundEvents.PHANTOM_AMBIENT;
             case WARDEN -> SoundEvents.WARDEN_AMBIENT;
             case ENDERMAN -> SoundEvents.ENDERMAN_AMBIENT;

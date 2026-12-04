@@ -79,9 +79,22 @@ public final class ResearchManager {
         return isResearched(player, type.getResearchKey());
     }
 
-    /** Everything that can be researched: every body part and every blood type (the journal's "Research: X / Y"). */
+    /**
+     * Everything that can be researched: every body part and every blood type (the journal's "Research: X / Y"), plus
+     * other mods' drops used by the compatibility transformations that are available.
+     */
     public static int getResearchableCount() {
-        return ModItems.BODY_PARTS.size() + BloodType.values().length;
+        java.util.Set<Item> compatIngredients = new java.util.HashSet<>();
+        for (MutationType type : MutationType.available()) {
+            if (type.getCompatMod() != null) {
+                for (RegistryObject<Item> ingredient : type.getIngredients()) {
+                    if (ingredient.isPresent() && !ingredient.getId().getNamespace().equals(Sanguinaire.MOD_ID)) {
+                        compatIngredients.add(ingredient.get());
+                    }
+                }
+            }
+        }
+        return ModItems.BODY_PARTS.size() + BloodType.values().length + compatIngredients.size();
     }
 
     public static boolean isResearched(Player player, Item item) {
@@ -237,7 +250,7 @@ public final class ResearchManager {
 
     public static List<MutationType> getDiscovered(Player player) {
         List<MutationType> discovered = new ArrayList<>();
-        for (MutationType type : MutationType.values()) {
+        for (MutationType type : MutationType.available()) {
             if (isDiscovered(player, type)) {
                 discovered.add(type);
             }
@@ -280,7 +293,7 @@ public final class ResearchManager {
         }
         List<Component> newlyDiscovered = new ArrayList<>();
         int updated = 0;
-        for (MutationType type : MutationType.values()) {
+        for (MutationType type : MutationType.available()) {
             if (type.usesIngredient(item) && !ResearchNote.isTornPageTransformation(type)) {
                 if (isDiscovered(player, type)) {
                     updated++;

@@ -24,3 +24,6 @@ run-data
 
 # build output
 build.log
+
+# test-only jars of other mods (not ours to redistribute)
+libs

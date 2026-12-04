@@ -136,6 +136,8 @@ public final class TransformationRenderer {
     private static final Map<Integer, Animation> ANIMATIONS = new HashMap<>();
     /** Player id → client game time until which a Wolf player looks angry. */
     private static final Map<Integer, Long> WOLF_RAGE_UNTIL = new HashMap<>();
+    /** Compatibility (GeckoLib / MCreator) creatures playing a named "procedure" animation, until this game time. */
+    private static final Map<Integer, Long> PROCEDURE_ANIMATION_UNTIL = new HashMap<>();
     /** Creeper's private "powered" data accessor, for the charged look (found once by reflection). */
     @Nullable
     private static EntityDataAccessor<Boolean> creeperPowered;
@@ -173,6 +175,14 @@ public final class TransformationRenderer {
         }
         if (kind == MutationAbilities.ANIMATION_WOLF_RAGE) {
             WOLF_RAGE_UNTIL.put(playerId, gameTime + durationTicks);
+            return;
+        }
+        if (kind == MutationAbilities.ANIMATION_DRAGGER_WEB) {
+            Puppet puppet = PUPPETS.get(playerId);
+            if (puppet != null) {
+                setProcedureAnimation(puppet.entity(), "dragging");
+            }
+            PROCEDURE_ANIMATION_UNTIL.put(playerId, gameTime + durationTicks);
             return;
         }
         if (kind == MutationAbilities.ANIMATION_ABOMINATION_VOMIT) {
@@ -658,6 +668,11 @@ public final class TransformationRenderer {
             if (puppet instanceof PuppetRavager ravager) {
                 ravager.tickAnimations(player);
             }
+            Long procedureUntil = PROCEDURE_ANIMATION_UNTIL.get(player.getId());
+            if (procedureUntil != null && minecraft.level.getGameTime() >= procedureUntil) {
+                setProcedureAnimation(puppet, "empty");
+                PROCEDURE_ANIMATION_UNTIL.remove(player.getId());
+            }
             if (puppet instanceof PuppetDragon dragon) {
                 dragon.tickDragon(player, moved);
             }
@@ -892,7 +907,24 @@ public final class TransformationRenderer {
         }
     }
 
+    /**
+     * Mobs made with MCreator + GeckoLib (Skarrier Mobs) play a one-off or looping animation named in their public
+     * {@code animationprocedure} field ("empty" = none). Puppets never tick, so it is set directly, by reflection so
+     * nothing here depends on the other mod. Does nothing for any other entity.
+     */
+    private static void setProcedureAnimation(LivingEntity entity, String animation) {
+        try {
+            java.lang.reflect.Field field = entity.getClass().getField("animationprocedure");
+            if (field.getType() == String.class) {
+                field.set(entity, animation);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // not an MCreator creature
+        }
+    }
+
     private static void clearAll() {
+        PROCEDURE_ANIMATION_UNTIL.clear();
         PUPPETS.clear();
         PUPPET_SET.clear();
         ANIMATIONS.clear();

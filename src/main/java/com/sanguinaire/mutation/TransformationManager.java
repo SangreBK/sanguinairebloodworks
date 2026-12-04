@@ -669,6 +669,9 @@ public final class TransformationManager {
         if (type.hasTrait(MutationTrait.IGNORED_BY_ILLAGERS) && mob instanceof Raider) {
             return true;
         }
+        if (type.hasTrait(MutationTrait.IGNORED_BY_OWN_KIND) && mob.getType() == type.getAppearance()) {
+            return true;
+        }
         return type.hasTrait(MutationTrait.IGNORED_BY_VILLAGE_DEFENDERS)
                 && (mob instanceof IronGolem || mob instanceof AbstractVillager);
     }
