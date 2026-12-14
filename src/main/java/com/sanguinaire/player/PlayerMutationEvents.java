@@ -6,15 +6,13 @@ import com.sanguinaire.mutation.TransformationManager;
 import com.sanguinaire.network.ModNetwork;
 import com.sanguinaire.research.ResearchManager;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.AttachCapabilitiesEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
- * Attaches the mutation capability and keeps it correct across player replacement:
+ * Keeps the mutation data attachment it correct across player replacement:
  * <ul>
  *     <li><b>Death</b>: Weakened Hearts are copied; the transformation already ended on death. Research lives in
  *     world storage ({@link com.sanguinaire.research.ResearchSavedData}) and is unaffected.</li>
@@ -23,28 +21,17 @@ import net.minecraftforge.fml.common.Mod;
  *     <li><b>Start tracking</b>: other players receive this player's state for rendering.</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class PlayerMutationEvents {
     private PlayerMutationEvents() {
     }
 
     @SubscribeEvent
-    public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
-        if (event.getObject() instanceof Player) {
-            PlayerMutationProvider provider = new PlayerMutationProvider();
-            // No invalidation listener: the data must survive the remove/revive cycle of dimension changes and deaths.
-            event.addCapability(PlayerMutationProvider.ID, provider);
-        }
-    }
-
-    @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
         Player original = event.getOriginal();
-        original.reviveCaps();
         PlayerMutationProvider.get(original).ifPresent(oldData ->
                 PlayerMutationProvider.get(event.getEntity()).ifPresent(newData ->
                         newData.copyFrom(oldData, !event.isWasDeath())));
-        original.invalidateCaps();
     }
 
     @SubscribeEvent

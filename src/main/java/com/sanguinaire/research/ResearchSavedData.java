@@ -1,6 +1,7 @@
 package com.sanguinaire.research;
 
 import com.sanguinaire.Sanguinaire;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -36,7 +37,7 @@ public class ResearchSavedData extends SavedData {
     private final Map<UUID, Entry> players = new HashMap<>();
 
     public static ResearchSavedData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(ResearchSavedData::load, ResearchSavedData::new, FILE_ID);
+        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(ResearchSavedData::new, ResearchSavedData::load, null), FILE_ID);
     }
 
     private Entry entry(UUID player) {
@@ -89,7 +90,7 @@ public class ResearchSavedData extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag) {
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         players.forEach((id, entry) -> {
             CompoundTag playerTag = new CompoundTag();
@@ -106,7 +107,7 @@ public class ResearchSavedData extends SavedData {
         return tag;
     }
 
-    public static ResearchSavedData load(CompoundTag tag) {
+    public static ResearchSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
         ResearchSavedData data = new ResearchSavedData();
         ListTag list = tag.getList(TAG_PLAYERS, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {

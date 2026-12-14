@@ -44,8 +44,8 @@ public class ThrownNullificationPotion extends ThrowableItemProjectile {
     }
 
     @Override
-    protected float getGravity() {
-        return 0.05F; // like a splash potion
+    protected double getDefaultGravity() {
+        return 0.05D; // like a splash potion
     }
 
     @Override

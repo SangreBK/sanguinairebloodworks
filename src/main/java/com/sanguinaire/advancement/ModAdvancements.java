@@ -3,7 +3,7 @@ package com.sanguinaire.advancement;
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.mutation.MutationType;
 import com.sanguinaire.mutation.TransformationManager;
-import net.minecraft.advancements.Advancement;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -15,10 +15,10 @@ import net.minecraft.world.entity.projectile.LargeFireball;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.TradeWithVillagerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +28,7 @@ import java.util.List;
  * their JSON (obtaining the journal, crafting the saw, the first specimen); the rest use an "impossible" criterion
  * and are granted from code through {@link #grant}. Server only.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class ModAdvancements {
     public static final String FIRST_TRANSFORMATION = "first_transformation";
     public static final String INSIDE_TRADER = "inside_trader";
@@ -56,7 +56,7 @@ public final class ModAdvancements {
 
     /** Completes {@code sanguinaire:<path>} for this player, if it exists and isn't done yet. */
     public static void grant(ServerPlayer player, String path) {
-        Advancement advancement = player.server.getAdvancements().getAdvancement(Sanguinaire.id(path));
+        AdvancementHolder advancement = player.server.getAdvancements().get(Sanguinaire.id(path));
         if (advancement == null) {
             return;
         }

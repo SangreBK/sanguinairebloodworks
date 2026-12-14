@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.event.EventHooks;
 
 /**
  * A Conscript killed by an undead mob rises as one of them. It behaves like an ordinary zombie (burns in daylight,
@@ -48,10 +48,10 @@ public class ZombifiedConscript extends Zombie {
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        entityData.define(CURING, false);
-        entityData.define(POTIONS, ConscriptEntity.MAX_POTIONS);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(CURING, false);
+        builder.define(POTIONS, ConscriptEntity.MAX_POTIONS);
     }
 
     public void setConscriptState(int variant, int potions) {
@@ -94,20 +94,20 @@ public class ZombifiedConscript extends Zombie {
     }
 
     private void finishCuring(ServerLevel level) {
-        if (!ForgeEventFactory.canLivingConvert(this, ModEntities.CONSCRIPT.get(), timer -> cureTicks = timer)) {
+        if (!EventHooks.canLivingConvert(this, ModEntities.CONSCRIPT.get(), timer -> cureTicks = timer)) {
             return;
         }
         ConscriptEntity conscript = convertTo(ModEntities.CONSCRIPT.get(), false);
         if (conscript == null) {
             return;
         }
-        conscript.setItemSlot(EquipmentSlot.MAINHAND, originalWeapon.isEmpty() ? ConscriptEntity.createAxe() : originalWeapon);
+        conscript.setItemSlot(EquipmentSlot.MAINHAND, originalWeapon.isEmpty() ? ConscriptEntity.createAxe(conscript.registryAccess()) : originalWeapon);
         conscript.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 200, 0));
         conscript.setVariant(variant >= 0 ? variant : random.nextInt(ConscriptEntity.VARIANTS));
         conscript.setPotions(getPotions());
         level.sendParticles(ParticleTypes.HAPPY_VILLAGER, conscript.getX(), conscript.getEyeY(), conscript.getZ(), 8, 0.4D, 0.4D, 0.4D, 0.0D);
         level.levelEvent(null, 1027, conscript.blockPosition(), 0); // "zombie villager converted" sound
-        ForgeEventFactory.onLivingConvert(this, conscript);
+        EventHooks.onLivingConvert(this, conscript);
     }
 
     @Override
@@ -121,8 +121,8 @@ public class ZombifiedConscript extends Zombie {
     }
 
     @Override
-    protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        super.dropCustomDeathLoot(source, looting, recentlyHit);
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
         if (!originalWeapon.isEmpty() && recentlyHit && source.getEntity() instanceof Player) {
             spawnAtLocation(originalWeapon.copy());
             originalWeapon = ItemStack.EMPTY;
@@ -161,7 +161,7 @@ public class ZombifiedConscript extends Zombie {
         tag.putInt("Variant", variant);
         tag.putInt("NullificationPotions", getPotions());
         if (!originalWeapon.isEmpty()) {
-            tag.put("OriginalWeapon", originalWeapon.save(new CompoundTag()));
+            tag.put("OriginalWeapon", originalWeapon.save(registryAccess()));
         }
     }
 
@@ -172,7 +172,7 @@ public class ZombifiedConscript extends Zombie {
             cureTicks = tag.getInt("CureTicks");
             entityData.set(CURING, true);
         }
-        originalWeapon = tag.contains("OriginalWeapon") ? ItemStack.of(tag.getCompound("OriginalWeapon")) : ItemStack.EMPTY;
+        originalWeapon = tag.contains("OriginalWeapon") ? ItemStack.parseOptional(registryAccess(), tag.getCompound("OriginalWeapon")) : ItemStack.EMPTY;
         variant = tag.contains("Variant") ? tag.getInt("Variant") : -1;
         if (tag.contains("NullificationPotions")) {
             entityData.set(POTIONS, tag.getInt("NullificationPotions"));

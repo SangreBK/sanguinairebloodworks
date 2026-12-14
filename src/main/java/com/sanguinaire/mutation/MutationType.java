@@ -4,7 +4,6 @@ import com.sanguinaire.config.SanguinaireConfig;
 
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.compat.CompatMods;
-import com.sanguinaire.compat.skarrier.SkarrierCompat;
 import com.sanguinaire.registry.ModItems;
 import com.sanguinaire.registry.ModSounds;
 import net.minecraft.network.chat.Component;
@@ -14,7 +13,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredItem;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -51,25 +50,7 @@ public enum MutationType {
     WOLF("wolf", 0xA9A9A9, 30, ModItems.WOLF_FUR, ModItems.SHARP_FANGS, ModItems.CANINE_TONGUE),
     GOAT("goat", 0xD8CFBE, 30, ModItems.MOUNTAIN_TALLOW, ModItems.GOAT_FUR, ModItems.CLOVEN_HOOF),
     RAVAGER("ravager", 0x5C5650, 30, ModItems.ILLAGER_NOSE, ModItems.TOUGH_FLESH, ModItems.GIANT_TOOTH),
-    ENDER_DRAGON("ender_dragon", 0x2A1238, 30, ModItems.DRACONIC_SCALES, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
-
-    // ---- Compatibility: only available while the named mod is installed (see compat/) ---------------------------
-    // Skarrier Mobs serums last 60 seconds.
-    /** Skarrier Mobs' Dragger. */
-    DRAGGER("dragger", 0x6E5A8C, 60, CompatMods.SKARRIER_MOBS,
-            ModItems.SPIDER_GLAND, ModItems.CHITIN_PLATE, SkarrierCompat.DRAGGER_SILK),
-    /** Skarrier Mobs' Wrought. */
-    WROUGHT("wrought", 0x6B7078, 60, CompatMods.SKARRIER_MOBS,
-            SkarrierCompat.WROUGHT_SCALE, ModItems.ROTTEN_BRAIN, ModItems.GIANT_TOOTH),
-    /** Skarrier Mobs' Voidrake. */
-    VOIDRAKE("voidrake", 0x3B1C5A, 60, CompatMods.SKARRIER_MOBS,
-            SkarrierCompat.VOID_SCALE, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE),
-    /** Skarrier Mobs' Viruleon. */
-    VIRULEON("viruleon", 0x7FA33A, 60, CompatMods.SKARRIER_MOBS,
-            SkarrierCompat.VENOM_SACK, ModItems.VENOM_FANG, ModItems.CHITIN_PLATE),
-    /** Skarrier Mobs' Hellamander. */
-    HELLAMANDER("hellamander", 0xD9531E, 60, CompatMods.SKARRIER_MOBS,
-            SkarrierCompat.MAGMADERMIS, ModItems.CHARRED_EYE, ModItems.HOLLOW_RIB);
+    ENDER_DRAGON("ender_dragon", 0x2A1238, 30, ModItems.DRACONIC_SCALES, ModItems.BURNING_GLAND, ModItems.END_MEMBRANE);
 
     private static final Map<String, MutationType> BY_ID = new HashMap<>();
 
@@ -82,7 +63,7 @@ public enum MutationType {
     private final String id;
     private final int liquidColor;
     private final int durationSeconds;
-    private final List<RegistryObject<Item>> ingredients;
+    private final List<DeferredItem<Item>> ingredients;
     /** The mod this transformation comes from (compatibility), or null for Sanguinaire's own. */
     @Nullable
     private final String compatMod;
@@ -90,12 +71,12 @@ public enum MutationType {
     private Set<MutationTrait> traitCache;
 
     @SafeVarargs
-    MutationType(String id, int liquidColor, int durationSeconds, RegistryObject<Item>... ingredients) {
+    MutationType(String id, int liquidColor, int durationSeconds, DeferredItem<Item>... ingredients) {
         this(id, liquidColor, durationSeconds, null, ingredients);
     }
 
     @SafeVarargs
-    MutationType(String id, int liquidColor, int durationSeconds, @Nullable String compatMod, RegistryObject<Item>... ingredients) {
+    MutationType(String id, int liquidColor, int durationSeconds, @Nullable String compatMod, DeferredItem<Item>... ingredients) {
         this.id = id;
         this.liquidColor = liquidColor;
         this.durationSeconds = durationSeconds;
@@ -147,7 +128,7 @@ public enum MutationType {
     }
 
     /** The three body parts required to synthesize this serum (order is not significant). */
-    public List<RegistryObject<Item>> getIngredients() {
+    public List<DeferredItem<Item>> getIngredients() {
         return ingredients;
     }
 
@@ -174,7 +155,7 @@ public enum MutationType {
         if (!isAvailable()) {
             return false;
         }
-        for (RegistryObject<Item> ingredient : ingredients) {
+        for (DeferredItem<Item> ingredient : ingredients) {
             if (ingredient.get() == item) {
                 return true;
             }
@@ -195,7 +176,7 @@ public enum MutationType {
         for (MutationType type : available()) {
             List<Item> remaining = new ArrayList<>(items);
             boolean matches = true;
-            for (RegistryObject<Item> ingredient : type.ingredients) {
+            for (DeferredItem<Item> ingredient : type.ingredients) {
                 if (!remaining.remove(ingredient.get())) {
                     matches = false;
                     break;
@@ -245,7 +226,6 @@ public enum MutationType {
                         ENDER_DRAGON_DAMAGE, TransformationStats.MOB_ATTACK_SPEED);
             }
             // Compatibility creatures: the mob's own attributes, like the vanilla forms.
-            case DRAGGER, WROUGHT, VOIDRAKE, VIRULEON, HELLAMANDER -> TransformationStats.ofMob(getAppearance(), true);
         };
     }
 
@@ -317,24 +297,11 @@ public enum MutationType {
             case RAVAGER -> EnumSet.of(MutationTrait.IGNORED_BY_ILLAGERS);
             case ENDER_DRAGON -> EnumSet.of(MutationTrait.FLIGHT, MutationTrait.FIRE_IMMUNE, MutationTrait.DRAGON_REPULSION,
                     MutationTrait.CRYSTAL_HEALING);
-            case DRAGGER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND);
-            case WROUGHT -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.CANNOT_JUMP, MutationTrait.STEP_UP);
-            case HELLAMANDER -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.CANNOT_JUMP, MutationTrait.STEP_UP,
-                    MutationTrait.FIRE_IMMUNE, MutationTrait.FIRE_HEX_ON_HIT);
-            case VOIDRAKE -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.FLIGHT);
-            case VIRULEON -> EnumSet.of(MutationTrait.IGNORED_BY_OWN_KIND, MutationTrait.VENOM_ON_HIT);
         };
     }
 
     public boolean hasTrait(MutationTrait trait) {
         return getTraits().contains(trait);
-    }
-
-    /** A compatibility creature's entity type, looked up by id (null while its mod is missing). */
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private EntityType<? extends LivingEntity> compatAppearance(RegistryObject<EntityType<?>> type) {
-        return isAvailable() && type.isPresent() ? (EntityType<? extends LivingEntity>) type.get() : null;
     }
 
     /** The vanilla mob this transformation is, or null for the custom creatures. */
@@ -358,11 +325,6 @@ public enum MutationType {
             case GOAT -> EntityType.GOAT;
             case RAVAGER -> EntityType.RAVAGER;
             case ENDER_DRAGON -> EntityType.ENDER_DRAGON;
-            case DRAGGER -> compatAppearance(SkarrierCompat.DRAGGER);
-            case WROUGHT -> compatAppearance(SkarrierCompat.WROUGHT);
-            case VOIDRAKE -> compatAppearance(SkarrierCompat.VOIDRAKE);
-            case VIRULEON -> compatAppearance(SkarrierCompat.VIRULEON);
-            case HELLAMANDER -> compatAppearance(SkarrierCompat.HELLAMANDER);
             case GOATMAN, ROTTING_ABOMINATION, FADEHOUND -> null;
         };
     }
@@ -387,9 +349,6 @@ public enum MutationType {
             case GOAT -> SoundEvents.GOAT_HURT;
             case RAVAGER -> SoundEvents.RAVAGER_HURT;
             case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_HURT;
-            case DRAGGER, VIRULEON -> SoundEvents.SPIDER_HURT; // both use spider sounds
-            case WROUGHT, HELLAMANDER -> SoundEvents.GENERIC_HURT;
-            case VOIDRAKE -> SoundEvents.ENDER_DRAGON_HURT;
             case GOATMAN -> SoundEvents.GOAT_HURT;
             case ROTTING_ABOMINATION -> SoundEvents.HUSK_HURT;
             case FADEHOUND -> SoundEvents.ENDERMAN_HURT;
@@ -448,18 +407,18 @@ public enum MutationType {
             case ZOMBIE -> new StepSound(SoundEvents.ZOMBIE_STEP, 0.15F);
             case HUSK -> new StepSound(SoundEvents.HUSK_STEP, 0.15F);
             case DROWNED -> new StepSound(SoundEvents.DROWNED_STEP, 0.15F);
-            case SPIDER, VENOMOUS_SPIDER, DRAGGER, VIRULEON -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
+            case SPIDER, VENOMOUS_SPIDER -> new StepSound(SoundEvents.SPIDER_STEP, 0.15F);
             case WOLF -> new StepSound(SoundEvents.WOLF_STEP, 0.15F);
             case GOAT -> new StepSound(SoundEvents.GOAT_STEP, 0.15F);
             case RAVAGER -> new StepSound(SoundEvents.RAVAGER_STEP, 0.15F);
             case WARDEN -> new StepSound(SoundEvents.WARDEN_STEP, 10.0F);
             case GUARDIAN -> inWater ? StepSound.SILENT : new StepSound(SoundEvents.GUARDIAN_FLOP, 0.6F);
             case ELDER_GUARDIAN -> inWater ? StepSound.SILENT : new StepSound(SoundEvents.ELDER_GUARDIAN_FLOP, 0.6F);
-            case PHANTOM, GHAST, ENDER_DRAGON, VOIDRAKE -> StepSound.SILENT;
+            case PHANTOM, GHAST, ENDER_DRAGON -> StepSound.SILENT;
             case GOATMAN -> new StepSound(ModSounds.GOATMAN_STEP.get(), CUSTOM_STEP_VOLUME);
             case ROTTING_ABOMINATION -> new StepSound(ModSounds.ABOMINATION_STEP.get(), CUSTOM_STEP_VOLUME);
             case FADEHOUND -> new StepSound(SoundEvents.WOLF_STEP, FADEHOUND_STEP_VOLUME, DEEP_PITCH); // a wolf's, much deeper
-            case CREEPER, ENDERMAN, VILLAGER, WROUGHT, HELLAMANDER -> null;
+            case CREEPER, ENDERMAN, VILLAGER -> null;
         };
     }
 
@@ -470,7 +429,7 @@ public enum MutationType {
             case ZOMBIE -> SoundEvents.ZOMBIE_AMBIENT;
             case HUSK -> SoundEvents.HUSK_AMBIENT;
             case DROWNED -> inWater ? SoundEvents.DROWNED_AMBIENT_WATER : SoundEvents.DROWNED_AMBIENT;
-            case SPIDER, VENOMOUS_SPIDER, DRAGGER, VIRULEON -> SoundEvents.SPIDER_AMBIENT;
+            case SPIDER, VENOMOUS_SPIDER -> SoundEvents.SPIDER_AMBIENT;
             case PHANTOM -> SoundEvents.PHANTOM_AMBIENT;
             case WARDEN -> SoundEvents.WARDEN_AMBIENT;
             case ENDERMAN -> SoundEvents.ENDERMAN_AMBIENT;
@@ -481,10 +440,10 @@ public enum MutationType {
             case WOLF -> SoundEvents.WOLF_AMBIENT;
             case GOAT -> SoundEvents.GOAT_AMBIENT;
             case RAVAGER -> SoundEvents.RAVAGER_AMBIENT;
-            case ENDER_DRAGON, VOIDRAKE -> SoundEvents.ENDER_DRAGON_AMBIENT;
+            case ENDER_DRAGON -> SoundEvents.ENDER_DRAGON_AMBIENT;
             case FADEHOUND -> ModSounds.FADEHOUND_AMBIENT.get();
             // Creepers are silent until they hiss; the Goatman and Abomination have a looping idle sound instead.
-            case CREEPER, GOATMAN, ROTTING_ABOMINATION, WROUGHT, HELLAMANDER -> null;
+            case CREEPER, GOATMAN, ROTTING_ABOMINATION -> null;
         };
     }
 
@@ -506,6 +465,12 @@ public enum MutationType {
      * (Goatman ~2.6 blocks tall, Rotting Abomination ~2.1 and wide, FadeHound ~1 block tall and long).
      */
     public EntityDimensions getDimensions() {
+        EntityDimensions base = baseDimensions();
+        // 1.21 keeps the eye height inside the dimensions; the transformed eye sits at 85% of the height.
+        return base.withEyeHeight(base.height() * 0.85F);
+    }
+
+    private EntityDimensions baseDimensions() {
         if (this == ENDER_DRAGON) {
             return ENDER_DRAGON_DIMENSIONS; // a full-size dragon could not fit anywhere
         }
@@ -554,7 +519,7 @@ public enum MutationType {
 
     /** Eye height for the transformed hitbox: vanilla's default for living entities (85% of the height). */
     public float getEyeHeight() {
-        return getDimensions().height * 0.85F;
+        return getDimensions().eyeHeight();
     }
 
     /**
@@ -578,7 +543,6 @@ public enum MutationType {
             case PHANTOM -> 0.025F;
             case GHAST -> 0.018F;
             case ENDER_DRAGON -> 0.04F;
-            case VOIDRAKE -> 0.035F;
             default -> 0.05F;
         };
     }

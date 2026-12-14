@@ -33,12 +33,12 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,7 +65,7 @@ import java.util.UUID;
  * sweep deals {@link #SWEEP_DAMAGE} to everything else around it, with a heavy swipe sound. The Goatman's attack
  * speed is set high enough (see {@code MutationType}) that every hit allowed by the animation lands at full strength.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class GoatmanAttacks {
     /** Goatman and Fade Hound: 0.75 s attack animation. */
     public static final int ATTACK_ANIMATION_TICKS = 15;
@@ -141,14 +141,14 @@ public final class GoatmanAttacks {
         PENDING.put(player.getUUID(), new PendingHit(NO_TARGET, now + hitDelayTicks(type)));
     }
 
-    /** Forms whose blow lands as an area attack, even when swung at nothing: the Abomination and the Wrought. */
+    /** Forms whose blow lands as an area attack, even when swung at nothing: the Abomination. */
     public static boolean hasAreaAttack(@Nullable MutationType type) {
-        return type == MutationType.ROTTING_ABOMINATION || type == MutationType.WROUGHT;
+        return type == MutationType.ROTTING_ABOMINATION;
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || PENDING.isEmpty()) {
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (PENDING.isEmpty()) {
             return;
         }
         int now = event.getServer().getTickCount();
@@ -168,17 +168,13 @@ public final class GoatmanAttacks {
                 slam(player, entry.getValue().targetId());
                 continue;
             }
-            if (type == MutationType.WROUGHT) {
-                com.sanguinaire.compat.skarrier.SkarrierCompat.wroughtStrike(player); // its own sweeping blow
-                continue;
-            }
             Entity target = player.level().getEntity(entry.getValue().targetId());
             if (target == null || !target.isAlive()) {
                 continue;
             }
             // Measured from the eyes to the target's hitbox, like vanilla's own reach check (feet-to-centre wrongly
             // dropped hits on wide creatures such as Ghasts and Ravagers).
-            double reach = player.getEntityReach() + REACH_TOLERANCE;
+            double reach = player.entityInteractionRange() + REACH_TOLERANCE;
             if (target.getBoundingBox().distanceToSqr(player.getEyePosition()) > reach * reach) {
                 continue; // it got away during the wind-up
             }
@@ -240,7 +236,7 @@ public final class GoatmanAttacks {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
-        double reach = player.getEntityReach() + REACH_TOLERANCE;
+        double reach = player.entityInteractionRange() + REACH_TOLERANCE;
         Entity target = targetId == NO_TARGET ? null : level.getEntity(targetId);
         if (target != null && (!target.isAlive() || target.getBoundingBox().distanceToSqr(player.getEyePosition()) > reach * reach)) {
             target = null;
@@ -250,7 +246,7 @@ public final class GoatmanAttacks {
             impact = new Vec3(target.getX(), target.getY(), target.getZ());
         } else {
             Vec3 eye = player.getEyePosition();
-            Vec3 end = eye.add(player.getLookAngle().scale(player.getEntityReach()));
+            Vec3 end = eye.add(player.getLookAngle().scale(player.entityInteractionRange()));
             BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
             impact = hit.getType() == HitResult.Type.MISS ? end : hit.getLocation();
         }
@@ -289,23 +285,16 @@ public final class GoatmanAttacks {
 
     /** Creatures whose melee hits wait for their attack animation: the Goatman, the Fade Hound, the Abomination. */
     public static boolean hasDelayedAttack(@Nullable MutationType type) {
-        return type == MutationType.GOATMAN || type == MutationType.FADEHOUND || type == MutationType.ROTTING_ABOMINATION
-                || type == MutationType.WROUGHT;
+        return type == MutationType.GOATMAN || type == MutationType.FADEHOUND || type == MutationType.ROTTING_ABOMINATION;
     }
 
     /** Length of the creature's attack animation, which is also the time between attacks. */
     public static int attackAnimationTicks(@Nullable MutationType type) {
-        if (type == MutationType.WROUGHT) {
-            return com.sanguinaire.compat.skarrier.SkarrierCompat.WROUGHT_ATTACK_TICKS;
-        }
         return type == MutationType.ROTTING_ABOMINATION ? ABOMINATION_ATTACK_ANIMATION_TICKS : ATTACK_ANIMATION_TICKS;
     }
 
     /** Ticks from the swing to the moment the hit lands. */
     public static int hitDelayTicks(@Nullable MutationType type) {
-        if (type == MutationType.WROUGHT) {
-            return com.sanguinaire.compat.skarrier.SkarrierCompat.WROUGHT_HIT_DELAY_TICKS;
-        }
         if (type == MutationType.FADEHOUND) {
             return FADEHOUND_HIT_DELAY_TICKS;
         }

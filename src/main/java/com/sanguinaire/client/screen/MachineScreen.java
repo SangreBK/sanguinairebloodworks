@@ -46,8 +46,7 @@ public abstract class MachineScreen<T extends MachineMenu> extends AbstractConta
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.render(graphics, mouseX, mouseY, partialTick); // draws the background itself since 1.20.2
         renderTooltip(graphics, mouseX, mouseY);
     }
 

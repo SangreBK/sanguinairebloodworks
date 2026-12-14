@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** Serum Synthesizer: three ingredient slots in a row on top, progress flowing down to the syringe/result slot, and the optional blood slot on the middle left. */
 public class SerumSynthesizerMenu extends MachineMenu {
@@ -18,7 +18,7 @@ public class SerumSynthesizerMenu extends MachineMenu {
     public static final int BLOOD_X = 26;
     public static final int BLOOD_Y = 40;
 
-    /** Client constructor: the block position is written by {@code NetworkHooks.openScreen}. */
+    /** Client constructor: the block position is written by {@code Player#openMenu}. */
     public SerumSynthesizerMenu(int containerId, Inventory playerInventory, FriendlyByteBuf buffer) {
         this(containerId, playerInventory,
                 (SerumSynthesizerBlockEntity) playerInventory.player.level().getBlockEntity(buffer.readBlockPos()),

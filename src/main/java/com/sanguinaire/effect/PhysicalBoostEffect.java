@@ -16,7 +16,7 @@ public class PhysicalBoostEffect extends MobEffect {
 
     public PhysicalBoostEffect() {
         super(MobEffectCategory.BENEFICIAL, 0xC2452D);
-        addAttributeModifier(Attributes.ATTACK_DAMAGE, "6f1c2a8e-3b5d-4c7e-9f10-2a3b4c5d6e7f", ATTACK_DAMAGE_BONUS,
-                AttributeModifier.Operation.ADDITION);
+        addAttributeModifier(Attributes.ATTACK_DAMAGE, com.sanguinaire.Sanguinaire.id("effect.physical_boost"), ATTACK_DAMAGE_BONUS,
+                AttributeModifier.Operation.ADD_VALUE);
     }
 }

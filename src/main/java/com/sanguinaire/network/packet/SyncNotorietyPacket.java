@@ -2,17 +2,22 @@ package com.sanguinaire.network.packet;
 
 import com.sanguinaire.client.ClientResearchCache;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.function.Supplier;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * Server → client: the receiving player's own Conscript notoriety (0 to 5), shown only as the stars on the Journal's
  * Notoriety entry. Sent to that player alone, whenever it changes and on login.
  */
-public record SyncNotorietyPacket(int notoriety) {
+public record SyncNotorietyPacket(int notoriety) implements CustomPacketPayload {
+    public static final Type<SyncNotorietyPacket> TYPE = new Type<>(com.sanguinaire.Sanguinaire.id("sync_notoriety"));
+    public static final StreamCodec<FriendlyByteBuf, SyncNotorietyPacket> STREAM_CODEC = StreamCodec.of((buffer, packet) -> packet.encode(buffer), SyncNotorietyPacket::decode);
+
+    @Override
+    public Type<SyncNotorietyPacket> type() {
+        return TYPE;
+    }
 
     public void encode(FriendlyByteBuf buffer) {
         buffer.writeVarInt(notoriety);
@@ -22,8 +27,7 @@ public record SyncNotorietyPacket(int notoriety) {
         return new SyncNotorietyPacket(buffer.readVarInt());
     }
 
-    public static void handle(SyncNotorietyPacket packet, Supplier<NetworkEvent.Context> context) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientResearchCache.setNotoriety(packet.notoriety()));
-        context.get().setPacketHandled(true);
+    public static void handle(SyncNotorietyPacket packet, IPayloadContext context) {
+        ClientResearchCache.setNotoriety(packet.notoriety());
     }
 }

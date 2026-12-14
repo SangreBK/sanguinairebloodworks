@@ -9,8 +9,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 /**
  * The Research Journal. Right-click to read it. The journal shows the reader's <em>own</em> research (stored on
@@ -28,7 +28,9 @@ public class SurgicalJournalItem extends Item {
         level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOOK_PAGE_TURN,
                 SoundSource.PLAYERS, 1.0F, 1.0F);
         if (level.isClientSide()) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> ClientHooks::openSurgicalJournal);
+            if (FMLEnvironment.dist == Dist.CLIENT) {
+                ClientHooks.openSurgicalJournal();
+            }
         }
         return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
     }

@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:book"
+    },
+    {
+      "item": "sanguinaire:empty_syringe"
+    }
+  ],
+  "result": {
+    "id": "sanguinaire:surgical_journal"
+  }
+}

@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
-/** Client-only entry points called from common code through {@code DistExecutor}. */
+/** Client-only entry points called from common code through a client-side check. */
 public final class ClientHooks {
     private ClientHooks() {
     }

@@ -11,6 +11,8 @@ import com.sanguinaire.mutation.UtilitySerum;
 import com.sanguinaire.network.ModNetwork;
 import com.sanguinaire.player.PlayerMutationProvider;
 import com.sanguinaire.registry.ModTags;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.minecraft.core.Holder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -20,8 +22,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -60,7 +62,7 @@ public final class ResearchManager {
         if (blood != null) {
             return blood.getResearchKey();
         }
-        return isBodyPart(stack) ? ForgeRegistries.ITEMS.getKey(stack.getItem()) : null;
+        return isBodyPart(stack) ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : null;
     }
 
     public static boolean isResearched(Player player, ItemStack stack) {
@@ -87,8 +89,8 @@ public final class ResearchManager {
         java.util.Set<Item> compatIngredients = new java.util.HashSet<>();
         for (MutationType type : MutationType.available()) {
             if (type.getCompatMod() != null) {
-                for (RegistryObject<Item> ingredient : type.getIngredients()) {
-                    if (ingredient.isPresent() && !ingredient.getId().getNamespace().equals(Sanguinaire.MOD_ID)) {
+                for (DeferredItem<Item> ingredient : type.getIngredients()) {
+                    if (ingredient.isBound() && !ingredient.getId().getNamespace().equals(Sanguinaire.MOD_ID)) {
                         compatIngredients.add(ingredient.get());
                     }
                 }
@@ -98,7 +100,7 @@ public final class ResearchManager {
     }
 
     public static boolean isResearched(Player player, Item item) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null) {
             return false;
         }
@@ -164,8 +166,9 @@ public final class ResearchManager {
     public static int grantAll(ServerPlayer player) {
         ResearchSavedData saved = ResearchSavedData.get(player.server);
         int count = 0;
-        for (Item item : ForgeRegistries.ITEMS.tags().getTag(ModTags.BODY_PARTS)) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        for (Holder<Item> holder : BuiltInRegistries.ITEM.getTagOrEmpty(ModTags.BODY_PARTS)) {
+            Item item = holder.value();
+            ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
             if (id != null && saved.addResearch(player.getUUID(), id)) {
                 count++;
             }
@@ -231,7 +234,7 @@ public final class ResearchManager {
         if (ResearchNote.isTornPageTransformation(type)) {
             return isNoteUnlocked(player, type.getId()); // only a Torn Page reveals the original transformations
         }
-        for (RegistryObject<Item> ingredient : type.getIngredients()) {
+        for (DeferredItem<Item> ingredient : type.getIngredients()) {
             if (isResearched(player, ingredient.get())) {
                 return true;
             }
@@ -240,7 +243,7 @@ public final class ResearchManager {
     }
 
     public static boolean isFormulaComplete(Player player, MutationType type) {
-        for (RegistryObject<Item> ingredient : type.getIngredients()) {
+        for (DeferredItem<Item> ingredient : type.getIngredients()) {
             if (!isIngredientKnown(player, type, ingredient.get())) {
                 return false;
             }
@@ -287,7 +290,7 @@ public final class ResearchManager {
     }
 
     public static void completeResearch(ServerPlayer player, Item item) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id == null) {
             return;
         }

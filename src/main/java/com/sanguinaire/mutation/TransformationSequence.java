@@ -16,10 +16,10 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -40,7 +40,7 @@ import java.util.UUID;
  * </ol>
  * The serum is already used up when the sequence begins. Dying during it wastes the serum; logging out refunds it.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class TransformationSequence {
     public static final int DURATION_TICKS = 40;
     /** Ticks (since injection) on which the heart beats; shared with the client so its screen pulses in time. */
@@ -84,8 +84,8 @@ public final class TransformationSequence {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || PENDING.isEmpty()) {
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (PENDING.isEmpty()) {
             return;
         }
         Iterator<Map.Entry<UUID, Pending>> iterator = PENDING.entrySet().iterator();

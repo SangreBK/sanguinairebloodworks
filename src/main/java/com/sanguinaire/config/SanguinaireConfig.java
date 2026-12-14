@@ -1,7 +1,7 @@
 package com.sanguinaire.config;
 
 import com.sanguinaire.mutation.MutationType;
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * {@code config/sanguinaire-common.toml}: statistics of the three original transformations (Goatman, Rotting
@@ -9,18 +9,18 @@ import net.minecraftforge.common.ForgeConfigSpec;
  * the next time someone transforms (cooldowns: the next time the ability is used). Passives are not configurable.
  */
 public final class SanguinaireConfig {
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
     public static final CreatureStats GOATMAN;
     public static final CreatureStats ROTTING_ABOMINATION;
     public static final CreatureStats FADEHOUND;
-    public static final ForgeConfigSpec.BooleanValue HUNTS_ENABLED;
-    public static final ForgeConfigSpec.IntValue HUNT_INTERVAL_MINUTES;
-    public static final ForgeConfigSpec.BooleanValue CARAVANS_ENABLED;
-    public static final ForgeConfigSpec.IntValue CARAVAN_INTERVAL_MINUTES;
-    public static final ForgeConfigSpec.DoubleValue CARAVAN_CHANCE;
+    public static final ModConfigSpec.BooleanValue HUNTS_ENABLED;
+    public static final ModConfigSpec.IntValue HUNT_INTERVAL_MINUTES;
+    public static final ModConfigSpec.BooleanValue CARAVANS_ENABLED;
+    public static final ModConfigSpec.IntValue CARAVAN_INTERVAL_MINUTES;
+    public static final ModConfigSpec.DoubleValue CARAVAN_CHANCE;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("Statistics of the original transformations. Passive traits cannot be changed here.")
                 .push("transformations");
         GOATMAN = new CreatureStats(builder, "goatman", "Goatman", 100, 28, 0, 15);
@@ -57,12 +57,12 @@ public final class SanguinaireConfig {
     }
 
     public static final class CreatureStats {
-        public final ForgeConfigSpec.DoubleValue health;
-        public final ForgeConfigSpec.DoubleValue damage;
-        public final ForgeConfigSpec.DoubleValue armor;
-        public final ForgeConfigSpec.IntValue abilityCooldownSeconds;
+        public final ModConfigSpec.DoubleValue health;
+        public final ModConfigSpec.DoubleValue damage;
+        public final ModConfigSpec.DoubleValue armor;
+        public final ModConfigSpec.IntValue abilityCooldownSeconds;
 
-        CreatureStats(ForgeConfigSpec.Builder builder, String key, String name, double health, double damage, double armor,
+        CreatureStats(ModConfigSpec.Builder builder, String key, String name, double health, double damage, double armor,
                       int cooldownSeconds) {
             builder.comment(name).push(key);
             this.health = builder.comment("Maximum health in half hearts (20 = a normal player's 10 hearts).")

@@ -33,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import com.sanguinaire.util.ItemData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -67,13 +68,13 @@ public class SerumItem extends Item {
 
     public static ItemStack create(UtilitySerum serum) {
         ItemStack stack = new ItemStack(ModItems.SERUM.get());
-        stack.getOrCreateTag().putString(TAG_UTILITY, serum.getId());
+        ItemData.update(stack, tag -> tag.putString(TAG_UTILITY, serum.getId()));
         return stack;
     }
 
     @Nullable
     public static UtilitySerum getUtility(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         if (tag == null || !tag.contains(TAG_UTILITY, Tag.TAG_STRING)) {
             return null;
         }
@@ -82,22 +83,22 @@ public class SerumItem extends Item {
 
     /** Blood mixed into this transformation serum at the Synthesizer. */
     public static void setBlood(ItemStack stack, BloodInfusion blood) {
-        stack.getOrCreateTag().put(TAG_BLOOD, blood.save());
+        ItemData.update(stack, tag -> tag.put(TAG_BLOOD, blood.save()));
     }
 
     @Nullable
     public static BloodInfusion getBlood(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         return tag == null || !tag.contains(TAG_BLOOD, Tag.TAG_COMPOUND) ? null : BloodInfusion.load(tag.getCompound(TAG_BLOOD));
     }
 
     public static void setMutation(ItemStack stack, MutationType type) {
-        stack.getOrCreateTag().putString(TAG_MUTATION, type.getId());
+        ItemData.update(stack, tag -> tag.putString(TAG_MUTATION, type.getId()));
     }
 
     @Nullable
     public static MutationType getMutation(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         if (tag == null || !tag.contains(TAG_MUTATION, Tag.TAG_STRING)) {
             return null;
         }
@@ -266,7 +267,7 @@ public class SerumItem extends Item {
                         SoundSource.PLAYERS, 1.0F, 0.6F);
             }
             case PHYSICAL_BOOST -> {
-                player.addEffect(new MobEffectInstance(ModEffects.PHYSICAL_BOOST.get(), UtilitySerum.PHYSICAL_BOOST_TICKS, 0));
+                player.addEffect(new MobEffectInstance(ModEffects.PHYSICAL_BOOST, UtilitySerum.PHYSICAL_BOOST_TICKS, 0));
                 data.setPhysicalBoostTicks(UtilitySerum.PHYSICAL_BOOST_TICKS);
                 ModNetwork.syncMutationData(player);
                 player.displayClientMessage(Component.translatable("message." + Sanguinaire.MOD_ID + ".physical_boost")
@@ -274,19 +275,19 @@ public class SerumItem extends Item {
             }
             case REVITALIZING -> {
                 // Instant Health II: an instant heal, so it can refill Weakened Hearts.
-                MobEffects.HEAL.applyInstantenousEffect(null, null, player, 1, 1.0D);
+                MobEffects.HEAL.value().applyInstantenousEffect(null, null, player, 1, 1.0D);
                 player.displayClientMessage(Component.translatable("message." + Sanguinaire.MOD_ID + ".revitalizing")
                         .withStyle(ChatFormatting.GREEN), true);
                 com.sanguinaire.advancement.ModAdvancements.grant(player, com.sanguinaire.advancement.ModAdvancements.SECOND_WIND);
             }
             case DELAYED_ACCRETION -> {
                 // The effect is the source of truth: when it ends (or is removed), the held damage lands at once.
-                player.addEffect(new MobEffectInstance(ModEffects.DELAYED_ACCRETION.get(), UtilitySerum.DELAYED_ACCRETION_TICKS, 0));
+                player.addEffect(new MobEffectInstance(ModEffects.DELAYED_ACCRETION, UtilitySerum.DELAYED_ACCRETION_TICKS, 0));
                 player.displayClientMessage(Component.translatable("message." + Sanguinaire.MOD_ID + ".delayed_accretion")
                         .withStyle(ChatFormatting.DARK_PURPLE), true);
             }
             case LEECHING -> {
-                player.addEffect(new MobEffectInstance(ModEffects.LEECHING.get(), UtilitySerum.LEECHING_TICKS, 0));
+                player.addEffect(new MobEffectInstance(ModEffects.LEECHING, UtilitySerum.LEECHING_TICKS, 0));
                 player.displayClientMessage(Component.translatable("message." + Sanguinaire.MOD_ID + ".leeching")
                         .withStyle(ChatFormatting.DARK_RED), true);
             }
@@ -311,7 +312,7 @@ public class SerumItem extends Item {
         for (int pass = 0; pass < 2 && !stack.isEmpty(); pass++) {
             for (int slot = Inventory.getSelectionSize(); slot < inventory.items.size() && !stack.isEmpty(); slot++) {
                 ItemStack existing = inventory.items.get(slot);
-                if (pass == 0 && ItemStack.isSameItemSameTags(existing, stack) && existing.getCount() < existing.getMaxStackSize()) {
+                if (pass == 0 && ItemStack.isSameItemSameComponents(existing, stack) && existing.getCount() < existing.getMaxStackSize()) {
                     int moved = Math.min(stack.getCount(), existing.getMaxStackSize() - existing.getCount());
                     existing.grow(moved);
                     stack.shrink(moved);
@@ -342,7 +343,7 @@ public class SerumItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         MutationType type = getMutation(stack);
         if (type != null) {
             tooltip.add(Component.translatable("tooltip." + Sanguinaire.MOD_ID + ".serum.duration", type.getDurationSeconds())

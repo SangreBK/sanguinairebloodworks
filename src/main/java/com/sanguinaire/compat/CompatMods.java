@@ -1,6 +1,6 @@
 package com.sanguinaire.compat;
 
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -11,8 +11,8 @@ import java.util.Map;
  * links against the other mods' code; their entities, items, particles and damage types are looked up by id.
  */
 public final class CompatMods {
-    /** Skarrier Mobs (by Skarrier, used with permission): its creatures become the journal's "Skarrier Serums". */
-    public static final String SKARRIER_MOBS = "skarrier_mobs";
+    // Skarrier Mobs ("skarrier_mobs") used to be supported here. It has no 1.21.1 version, so that compatibility
+    // was removed in the NeoForge 1.21.1 port. The framework stays for future integrations.
 
     private static final Map<String, Boolean> LOADED = new HashMap<>();
 

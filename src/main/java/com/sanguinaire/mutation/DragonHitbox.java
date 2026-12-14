@@ -2,9 +2,6 @@ package com.sanguinaire.mutation;
 
 import com.sanguinaire.client.ClientHooks;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -15,9 +12,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,8 +37,8 @@ public class DragonHitbox extends Entity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        entityData.define(OWNER, -1);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(OWNER, -1);
     }
 
     public void setOwner(Player owner) {
@@ -90,8 +88,7 @@ public class DragonHitbox extends Entity {
     @Override
     public boolean isPickable() {
         if (level().isClientSide()) {
-            Boolean own = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> ClientHooks.isLocalPlayer(entityData.get(OWNER)));
-            return own == null || !own;
+            return FMLEnvironment.dist != Dist.CLIENT || !ClientHooks.isLocalPlayer(entityData.get(OWNER));
         }
         return true;
     }
@@ -107,7 +104,7 @@ public class DragonHitbox extends Entity {
     }
 
     @Override
-    public boolean ignoreExplosion() {
+    public boolean ignoreExplosion(Explosion explosion) {
         return true;
     }
 
@@ -126,10 +123,5 @@ public class DragonHitbox extends Entity {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-    }
-
-    @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket() {
-        return new ClientboundAddEntityPacket(this);
     }
 }

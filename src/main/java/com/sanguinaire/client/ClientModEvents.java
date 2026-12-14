@@ -17,25 +17,25 @@ import com.sanguinaire.item.BloodSampleItem;
 import com.sanguinaire.item.SerumItem;
 import com.sanguinaire.registry.ModItems;
 import com.sanguinaire.registry.ModMenuTypes;
-import net.minecraft.client.gui.screens.MenuScreens;
-import net.minecraftforge.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.api.distmarker.Dist;
 import com.sanguinaire.client.render.ResearchStationRenderer;
 import com.sanguinaire.client.render.ConscriptRenderer;
 import com.sanguinaire.registry.ModEntities;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import com.sanguinaire.registry.ModBlockEntities;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.RegisterColorHandlersEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 
 /**
  * Client-only mod-bus setup. {@code value = Dist.CLIENT} keeps this class (and the screen classes it references)
  * from ever being loaded on a dedicated server.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class ClientModEvents {
     /** Tint index of the liquid layer ({@code layer1}) in the serum item model. */
     private static final int SERUM_LIQUID_TINT_INDEX = 1;
@@ -46,14 +46,18 @@ public final class ClientModEvents {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            MenuScreens.register(ModMenuTypes.SERUM_BRIEFCASE.get(), SerumBriefcaseScreen::new);
             // Vile Cane: 0 = cane model, 1 = sword model.
-            ItemProperties.register(ModItems.VILE_CANE.get(), new ResourceLocation(Sanguinaire.MOD_ID, "sword_mode"),
+            ItemProperties.register(ModItems.VILE_CANE.get(), ResourceLocation.fromNamespaceAndPath(Sanguinaire.MOD_ID, "sword_mode"),
                     (stack, level, entity, seed) -> VileCaneItem.isSwordMode(stack) ? 1.0F : 0.0F);
-            MenuScreens.register(ModMenuTypes.RESEARCH_STATION.get(), ResearchStationScreen::new);
-            MenuScreens.register(ModMenuTypes.SERUM_SYNTHESIZER.get(), SerumSynthesizerScreen::new);
-            MenuScreens.register(ModMenuTypes.SANGUINE_ALEMBIC.get(), SanguineAlembicScreen::new);
         });
+    }
+
+    @SubscribeEvent
+    public static void onRegisterScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenuTypes.SERUM_BRIEFCASE.get(), SerumBriefcaseScreen::new);
+        event.register(ModMenuTypes.RESEARCH_STATION.get(), ResearchStationScreen::new);
+        event.register(ModMenuTypes.SERUM_SYNTHESIZER.get(), SerumSynthesizerScreen::new);
+        event.register(ModMenuTypes.SANGUINE_ALEMBIC.get(), SanguineAlembicScreen::new);
     }
 
     @SubscribeEvent
@@ -80,11 +84,12 @@ public final class ClientModEvents {
         event.register(ModKeyMappings.MUTATION_ABILITY);
     }
 
+    /** Since 1.21 item tints are ARGB: a colour without an alpha byte would draw the liquid fully transparent. */
     @SubscribeEvent
     public static void onRegisterItemColors(RegisterColorHandlersEvent.Item event) {
-        event.register((stack, tintIndex) -> tintIndex == SERUM_LIQUID_TINT_INDEX ? SerumItem.getLiquidColor(stack) : -1,
+        event.register((stack, tintIndex) -> tintIndex == SERUM_LIQUID_TINT_INDEX ? 0xFF000000 | SerumItem.getLiquidColor(stack) : -1,
                 ModItems.SERUM.get());
-        event.register((stack, tintIndex) -> tintIndex == SERUM_LIQUID_TINT_INDEX ? BloodSampleItem.getLiquidColor(stack) : -1,
+        event.register((stack, tintIndex) -> tintIndex == SERUM_LIQUID_TINT_INDEX ? 0xFF000000 | BloodSampleItem.getLiquidColor(stack) : -1,
                 ModItems.BLOOD_SAMPLE.get());
     }
 }

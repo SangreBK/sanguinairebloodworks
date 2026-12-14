@@ -2,6 +2,8 @@ package com.sanguinaire.block;
 
 import com.sanguinaire.blockentity.SerumSynthesizerBlockEntity;
 import com.sanguinaire.registry.ModBlockEntities;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,6 +15,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import org.jetbrains.annotations.Nullable;
 
 public class SerumSynthesizerBlock extends MachineBlock {
+
+    public static final MapCodec<SerumSynthesizerBlock> CODEC = simpleCodec(SerumSynthesizerBlock::new);
 
     public SerumSynthesizerBlock(Properties properties) {
         super(properties);
@@ -35,5 +39,10 @@ public class SerumSynthesizerBlock extends MachineBlock {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         return level.isClientSide() ? null
                 : createTickerHelper(type, ModBlockEntities.SERUM_SYNTHESIZER.get(), SerumSynthesizerBlockEntity::serverTick);
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return CODEC;
     }
 }

@@ -12,9 +12,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * Adds the Surgical Saw's special body-part drop on top of a mob's normal loot.
@@ -26,7 +26,7 @@ import net.minecraftforge.fml.common.Mod;
  * whose main hand holds the Surgical Saw. Projectiles, thorns, fire, sweeps from other items and indirect deaths do
  * not qualify. The {@code doMobLoot} game rule is respected, as for normal loot.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class BodyPartDropEvents {
 
     private BodyPartDropEvents() {

@@ -3,6 +3,7 @@ package com.sanguinaire.effect;
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.registry.ModEffects;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -22,13 +23,13 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Vector3f;
 
 /**
@@ -46,7 +47,7 @@ import org.joml.Vector3f;
  *     dealt (after the target's armor), never more than the target had left.</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class SerumEffectEvents {
     public static final ResourceKey<DamageType> DELAYED_ACCRETION_DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, Sanguinaire.id("delayed_accretion"));
@@ -65,9 +66,9 @@ public final class SerumEffectEvents {
     // ---- Delayed Accretion -------------------------------------------------------------------------------------
 
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onAttacked(LivingAttackEvent event) {
+    public static void onAttacked(LivingIncomingDamageEvent event) {
         LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide() || !entity.hasEffect(ModEffects.DELAYED_ACCRETION.get())) {
+        if (entity.level().isClientSide() || !entity.hasEffect(ModEffects.DELAYED_ACCRETION)) {
             return;
         }
         DamageSource source = event.getSource();
@@ -103,15 +104,15 @@ public final class SerumEffectEvents {
     /** What the hit would really have taken after armor, Protection and Resistance (vanilla's own order). */
     private static float reduced(LivingEntity entity, DamageSource source, float amount) {
         if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
-            amount = CombatRules.getDamageAfterAbsorb(amount, entity.getArmorValue(),
+            amount = CombatRules.getDamageAfterAbsorb(entity, amount, source, entity.getArmorValue(),
                     (float) entity.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
         }
         MobEffectInstance resistance = entity.getEffect(MobEffects.DAMAGE_RESISTANCE);
         if (resistance != null && !source.is(DamageTypeTags.BYPASSES_RESISTANCE)) {
             amount = Math.max(amount * (25 - (resistance.getAmplifier() + 1) * 5) / 25.0F, 0.0F);
         }
-        if (!source.is(DamageTypeTags.BYPASSES_ENCHANTMENTS)) {
-            int protection = EnchantmentHelper.getDamageProtection(entity.getArmorSlots(), source);
+        if (!source.is(DamageTypeTags.BYPASSES_ENCHANTMENTS) && entity.level() instanceof ServerLevel serverLevel) {
+            float protection = EnchantmentHelper.getDamageProtection(serverLevel, entity, source);
             if (protection > 0) {
                 amount = CombatRules.getDamageAfterMagicAbsorb(amount, protection);
             }
@@ -132,8 +133,8 @@ public final class SerumEffectEvents {
         onAccretionEnded(event.getEntity(), event.getEffect());
     }
 
-    private static void onAccretionEnded(LivingEntity entity, MobEffect effect) {
-        if (effect != ModEffects.DELAYED_ACCRETION.get() || entity.level().isClientSide()) {
+    private static void onAccretionEnded(LivingEntity entity, Holder<MobEffect> effect) {
+        if (!effect.is(ModEffects.DELAYED_ACCRETION.getKey()) || entity.level().isClientSide()) {
             return;
         }
         CompoundTag data = entity.getPersistentData();
@@ -149,8 +150,8 @@ public final class SerumEffectEvents {
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)
                 || !(player.level() instanceof ServerLevel level)) {
             return;
         }
@@ -175,14 +176,14 @@ public final class SerumEffectEvents {
     // ---- Leeching ----------------------------------------------------------------------------------------------
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDamage(LivingDamageEvent event) {
+    public static void onDamage(LivingDamageEvent.Pre event) {
         DamageSource source = event.getSource();
         LivingEntity target = event.getEntity();
         if (target.level().isClientSide() || !(source.getEntity() instanceof LivingEntity attacker) || attacker == target
-                || source.is(DamageTypeTags.IS_PROJECTILE) || !attacker.hasEffect(ModEffects.LEECHING.get())) {
+                || source.is(DamageTypeTags.IS_PROJECTILE) || !attacker.hasEffect(ModEffects.LEECHING)) {
             return;
         }
-        float healed = Math.min(event.getAmount(), target.getHealth());
+        float healed = Math.min(event.getNewDamage(), target.getHealth());
         if (healed <= 0.0F || attacker.getHealth() >= attacker.getMaxHealth()) {
             return;
         }

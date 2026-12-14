@@ -30,7 +30,7 @@ public record BloodInfusion(BloodType type, List<MobEffectInstance> effects) {
         if (!effects.isEmpty()) {
             ListTag list = new ListTag();
             for (MobEffectInstance effect : effects) {
-                list.add(effect.save(new CompoundTag()));
+                list.add(effect.save());
             }
             tag.put(TAG_EFFECTS, list);
         }

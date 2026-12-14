@@ -3,6 +3,7 @@ package com.sanguinaire.conscript;
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.mutation.TransformationManager;
 import com.sanguinaire.registry.ModItems;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -50,19 +51,23 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ThrownPotion;
-import net.minecraft.world.entity.MobType;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import com.sanguinaire.registry.ModEntities;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.event.EventHooks;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileWeaponItem;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
@@ -137,9 +142,9 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
             SynchedEntityData.defineId(ConscriptEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> POTIONS =
             SynchedEntityData.defineId(ConscriptEntity.class, EntityDataSerializers.INT);
-    private static final UUID FLEE_BOOST_ID = UUID.fromString("5CD17E52-A79A-43D3-A529-90FDE04B181E");
+    private static final ResourceLocation FLEE_BOOST_ID = Sanguinaire.id("conscript.flee_boost");
     private static final AttributeModifier FLEE_BOOST =
-            new AttributeModifier(FLEE_BOOST_ID, "Fleeing to heal", 0.5D, AttributeModifier.Operation.MULTIPLY_TOTAL);
+            new AttributeModifier(FLEE_BOOST_ID, 0.5D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
     private static final int DRINK_NONE = 0;
     private static final int DRINK_HEAL = 1;
@@ -196,12 +201,12 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        entityData.define(CHARGING_CROSSBOW, false);
-        entityData.define(DRINKING, false);
-        entityData.define(VARIANT, 0);
-        entityData.define(POTIONS, MAX_POTIONS);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(CHARGING_CROSSBOW, false);
+        builder.define(DRINKING, false);
+        builder.define(VARIANT, 0);
+        builder.define(POTIONS, MAX_POTIONS);
     }
 
     /** Which of the four textures it wears (0-3). */
@@ -585,7 +590,7 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
             setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BREAD));
             return;
         }
-        ItemStack potion = PotionUtils.setPotion(new ItemStack(Items.POTION),
+        ItemStack potion = PotionContents.createItemStack(Items.POTION,
                 kind == DRINK_FIRE ? Potions.FIRE_RESISTANCE : Potions.HEALING);
         setItemSlot(EquipmentSlot.MAINHAND, potion);
     }
@@ -634,10 +639,10 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
         if (speed == null) {
             return;
         }
-        if (boost && !speed.hasModifier(FLEE_BOOST)) {
+        if (boost && !speed.hasModifier(FLEE_BOOST_ID)) {
             speed.addTransientModifier(FLEE_BOOST);
         } else if (!boost) {
-            speed.removeModifier(FLEE_BOOST);
+            speed.removeModifier(FLEE_BOOST_ID);
         }
     }
 
@@ -656,8 +661,8 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
     /** Killed by an undead mob: rises as a Zombified Conscript instead of dying. */
     private boolean tryRiseAsUndead(DamageSource source) {
         if (!(level() instanceof ServerLevel serverLevel) || !(source.getEntity() instanceof LivingEntity killer)
-                || killer.getMobType() != MobType.UNDEAD || killer instanceof Player || isRemoved()
-                || !ForgeEventFactory.canLivingConvert(this, ModEntities.ZOMBIFIED_CONSCRIPT.get(), timer -> { })) {
+                || !killer.getType().is(EntityTypeTags.UNDEAD) || killer instanceof Player || isRemoved()
+                || !EventHooks.canLivingConvert(this, ModEntities.ZOMBIFIED_CONSCRIPT.get(), timer -> { })) {
             return false;
         }
         ItemStack weapon = getMainHandItem().copy();
@@ -670,7 +675,7 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
         zombie.setOriginalWeapon(weapon);
         zombie.setConscriptState(getVariant(), getPotions());
         serverLevel.levelEvent(null, 1026, zombie.blockPosition(), 0); // "zombie infects villager" sound
-        ForgeEventFactory.onLivingConvert(this, zombie);
+        EventHooks.onLivingConvert(this, zombie);
         return true;
     }
 
@@ -678,14 +683,16 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
 
     /** The weapon's own damage bonus is ignored: every melee hit deals {@value #ATTACK_DAMAGE} (plus enchantments). */
     @Override
-    public double getAttributeValue(net.minecraft.world.entity.ai.attributes.Attribute attribute) {
+    public double getAttributeValue(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) {
         double value = super.getAttributeValue(attribute);
-        if (attribute == Attributes.ATTACK_DAMAGE) {
-            for (AttributeModifier modifier : getMainHandItem().getAttributeModifiers(EquipmentSlot.MAINHAND).get(Attributes.ATTACK_DAMAGE)) {
-                if (modifier.getOperation() == AttributeModifier.Operation.ADDITION) {
-                    value -= modifier.getAmount();
+        if (attribute.is(Attributes.ATTACK_DAMAGE)) {
+            double[] bonus = {0.0D};
+            getMainHandItem().getAttributeModifiers().forEach(EquipmentSlot.MAINHAND, (holder, modifier) -> {
+                if (holder.is(Attributes.ATTACK_DAMAGE) && modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
+                    bonus[0] += modifier.amount();
                 }
-            }
+            });
+            value -= bonus[0];
         }
         return value;
     }
@@ -710,29 +717,30 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
     @Override
     protected void populateDefaultEquipmentSlots(RandomSource random, DifficultyInstance difficulty) {
         if (random.nextFloat() < 0.6F) {
-            setItemSlot(EquipmentSlot.MAINHAND, createAxe());
+            setItemSlot(EquipmentSlot.MAINHAND, createAxe(registryAccess()));
         } else {
             ItemStack crossbow = new ItemStack(Items.CROSSBOW);
-            crossbow.enchant(Enchantments.PIERCING, 1 + random.nextInt(2));
+            crossbow.enchant(registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.PIERCING),
+                    1 + random.nextInt(2));
             setItemSlot(EquipmentSlot.MAINHAND, crossbow);
         }
     }
 
     /** The melee Conscript's weapon: a golden axe with Unbreaking III. */
-    public static ItemStack createAxe() {
+    public static ItemStack createAxe(HolderLookup.Provider registries) {
         ItemStack axe = new ItemStack(Items.GOLDEN_AXE);
-        axe.enchant(Enchantments.UNBREAKING, 3);
+        axe.enchant(registries.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.UNBREAKING), 3);
         return axe;
     }
 
     @Override
     @Nullable
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType spawnType,
-                                        @Nullable SpawnGroupData groupData, @Nullable CompoundTag tag) {
+                                        @Nullable SpawnGroupData groupData) {
         RandomSource random = level.getRandom();
         populateDefaultEquipmentSlots(random, difficulty);
-        populateDefaultEquipmentEnchantments(random, difficulty);
-        SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, groupData, tag);
+        populateDefaultEquipmentEnchantments(level, random, difficulty);
+        SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, groupData);
         setVariant(random.nextInt(VARIANTS));
         // Conscripts never carry a raid banner, so killing one never brings Bad Omen.
         if (getItemBySlot(EquipmentSlot.HEAD).getItem() instanceof BannerItem) {
@@ -755,12 +763,6 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
 
     public boolean isChargingCrossbow() {
         return entityData.get(CHARGING_CROSSBOW);
-    }
-
-    @Override
-    public void shootCrossbowProjectile(LivingEntity target, ItemStack crossbow, Projectile projectile, float angle) {
-        projectile.getPersistentData().putBoolean(BOLT_TAG, true);
-        shootCrossbowProjectile(this, target, projectile, angle, 1.6F);
     }
 
     @Override
@@ -797,7 +799,7 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
     // ---- Raider --------------------------------------------------------------------------------------------------
 
     @Override
-    public void applyRaidBuffs(int wave, boolean unused) {
+    public void applyRaidBuffs(ServerLevel level, int wave, boolean unused) {
     }
 
     @Override
@@ -829,7 +831,7 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
             // Never save the borrowed potion in place of the weapon.
             net.minecraft.nbt.ListTag hands = tag.getList("HandItems", 10);
             if (!hands.isEmpty()) {
-                hands.set(0, storedWeapon.save(new CompoundTag()));
+                hands.set(0, storedWeapon.isEmpty() ? new CompoundTag() : storedWeapon.save(registryAccess()));
             }
         }
         tag.putBoolean("UsedHealingPotion", usedHealingPotion);
@@ -1074,7 +1076,7 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
             double dz = target.getZ() + motion.z - getZ();
             double horizontal = Math.sqrt(dx * dx + dz * dz);
             ThrownPotion potion = new ThrownPotion(level(), ConscriptEntity.this);
-            potion.setItem(PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.WEAKNESS));
+            potion.setItem(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.WEAKNESS));
             potion.setXRot(potion.getXRot() - 20.0F);
             potion.shoot(dx, dy + horizontal * 0.2D, dz, 0.75F, 8.0F);
             swing(InteractionHand.MAIN_HAND);
@@ -1173,9 +1175,9 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
         }
 
         @Override
-        protected void checkAndPerformAttack(LivingEntity enemy, double distanceSq) {
+        protected void checkAndPerformAttack(LivingEntity enemy) {
             boolean ready = isTimeToAttack();
-            super.checkAndPerformAttack(enemy, distanceSq);
+            super.checkAndPerformAttack(enemy);
             if (ready && !isTimeToAttack() && random.nextFloat() < HIT_AND_RUN_CHANCE) {
                 retreatTicks = 30 + random.nextInt(21);
                 getNavigation().stop();
@@ -1257,8 +1259,8 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
                 getMoveControl().strafe(0.0F, 0.0F);
                 if (--delay <= 0 && canSee) {
                     performRangedAttack(target, 1.0F);
-                    ItemStack crossbow = getItemInHand(ProjectileUtil.getWeaponHoldingHand(ConscriptEntity.this, item -> item instanceof CrossbowItem));
-                    CrossbowItem.setCharged(crossbow, false);
+                    ItemStack crossbow = getItemInHand(ProjectileUtil.getWeaponHoldingHand(ConscriptEntity.this, Items.CROSSBOW));
+                    crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
                     state = UNCHARGED;
                 } else if (delay <= -40) {
                     state = CHARGED; // lost sight while aiming: keep moving
@@ -1270,13 +1272,13 @@ public class ConscriptEntity extends AbstractIllager implements CrossbowAttackMo
             move(target, canSee, distance);
 
             if (state == UNCHARGED) {
-                startUsingItem(ProjectileUtil.getWeaponHoldingHand(ConscriptEntity.this, item -> item instanceof CrossbowItem));
+                startUsingItem(ProjectileUtil.getWeaponHoldingHand(ConscriptEntity.this, Items.CROSSBOW));
                 state = CHARGING;
                 setChargingCrossbow(true);
             } else if (state == CHARGING) {
                 if (!isUsingItem()) {
                     state = UNCHARGED;
-                } else if (getTicksUsingItem() >= CrossbowItem.getChargeDuration(getUseItem())) {
+                } else if (getTicksUsingItem() >= CrossbowItem.getChargeDuration(getUseItem(), ConscriptEntity.this)) {
                     releaseUsingItem();
                     state = CHARGED;
                     delay = 15 + random.nextInt(20);

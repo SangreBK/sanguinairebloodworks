@@ -5,10 +5,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 
 import java.lang.reflect.Field;
 
@@ -21,11 +21,11 @@ import java.lang.reflect.Field;
  *     <li>{@link MutationTrait#SINKS}: the player sinks in water and can't swim up (Rotting Abomination).</li>
  *     <li>{@link MutationTrait#FLIGHT}: flying forms are always flying; they can't switch it off and walk.</li>
  * </ul>
- * Cobweb slowdown is stored in {@code Entity#stuckSpeedMultiplier} (SRG {@code f_19865_}), which has no public
- * setter. It is cleared through {@link ObfuscationReflectionHelper}, which resolves the SRG name both in the
+ * Cobweb slowdown is stored in {@code Entity#stuckSpeedMultiplier} (mojmap name), which has no public
+ * setter. It is cleared through {@link ObfuscationReflectionHelper}, which resolves the field both in the
  * development environment and in production.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class MovementEvents {
     /** Upward speed while climbing; the vanilla spider/ladder value. */
     private static final double CLIMB_SPEED = 0.2D;
@@ -41,7 +41,7 @@ public final class MovementEvents {
 
     private static Field findStuckSpeedField() {
         try {
-            return ObfuscationReflectionHelper.findField(Entity.class, "f_19865_");
+            return ObfuscationReflectionHelper.findField(Entity.class, "stuckSpeedMultiplier");
         } catch (ObfuscationReflectionHelper.UnableToFindFieldException exception) {
             Sanguinaire.LOGGER.error("Could not access Entity#stuckSpeedMultiplier; cobweb walking is disabled", exception);
             return null;
@@ -49,28 +49,36 @@ public final class MovementEvents {
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        Player player = event.player;
+    public static void onPlayerTickStart(PlayerTickEvent.Pre event) {
+        tick(event.getEntity(), false);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTickEnd(PlayerTickEvent.Post event) {
+        tick(event.getEntity(), true);
+    }
+
+    private static void tick(Player player, boolean end) {
         MutationType type = TransformationManager.getActive(player);
         if (type == null) {
             return;
         }
 
         // Before movement: drop the cobweb slowdown picked up during the previous tick.
-        if (event.phase == TickEvent.Phase.START && type.hasTrait(MutationTrait.COBWEB_WALKING) && isInCobweb(player)) {
+        if (type.hasTrait(MutationTrait.COBWEB_WALKING) && isInCobweb(player)) {
             clearStuckSpeed(player);
         }
 
         // Flying forms are always airborne. Double-tapping jump (or touching the ground, which vanilla treats as landing)
         // switches flight off on the client; it is switched straight back on (the server does the same).
-        if (event.phase == TickEvent.Phase.END && player.level().isClientSide() && player.isLocalPlayer()
+        if (end && player.level().isClientSide() && player.isLocalPlayer()
                 && type.hasTrait(MutationTrait.FLIGHT) && player.getAbilities().mayfly && !player.getAbilities().flying) {
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
         }
 
         // After movement, on the controlling client: climb walls the player is pushing against.
-        if (event.phase == TickEvent.Phase.END && player.level().isClientSide() && player.isLocalPlayer()
+        if (end && player.level().isClientSide() && player.isLocalPlayer()
                 && type.hasTrait(MutationTrait.WALL_CLIMBING) && player.horizontalCollision
                 && !player.getAbilities().flying) {
             Vec3 motion = player.getDeltaMovement();
@@ -81,7 +89,7 @@ public final class MovementEvents {
 
         // After movement, on the controlling client: too heavy to swim. In water it can't sprint-swim or paddle up;
         // it keeps sinking (settling at about 3 blocks per second) until it lands on the bottom.
-        if (event.phase == TickEvent.Phase.END && player.level().isClientSide() && player.isLocalPlayer()
+        if (end && player.level().isClientSide() && player.isLocalPlayer()
                 && type.hasTrait(MutationTrait.SINKS) && player.isInWater() && !player.getAbilities().flying) {
             player.setSwimming(false);
             player.setSprinting(false);

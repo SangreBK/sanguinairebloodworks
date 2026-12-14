@@ -10,13 +10,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.List;
 
@@ -35,9 +35,12 @@ import java.util.List;
  * </ul>
  * The sprite and blend mode are vanilla's, so it looks identical to the first-person crosshair.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class ThirdPersonCrosshairClient {
-    private static final ResourceLocation GUI_ICONS = new ResourceLocation("minecraft", "textures/gui/icons.png");
+    private static final ResourceLocation CROSSHAIR = ResourceLocation.withDefaultNamespace("hud/crosshair");
+    private static final ResourceLocation INDICATOR_FULL = ResourceLocation.withDefaultNamespace("hud/crosshair_attack_indicator_full");
+    private static final ResourceLocation INDICATOR_BACKGROUND = ResourceLocation.withDefaultNamespace("hud/crosshair_attack_indicator_background");
+    private static final ResourceLocation INDICATOR_PROGRESS = ResourceLocation.withDefaultNamespace("hud/crosshair_attack_indicator_progress");
     private static final int SIZE = 15;
     /** Mods with their own third-person crosshair: drawing ours as well would double it. */
     private static final List<String> CROSSHAIR_MODS = List.of("shouldersurfing", "leawind_third_person", "betterthirdperson");
@@ -48,12 +51,12 @@ public final class ThirdPersonCrosshairClient {
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onOverlayPost(RenderGuiOverlayEvent.Post event) {
-        if (!event.getOverlay().id().equals(VanillaGuiOverlay.CROSSHAIR.id())) {
+    public static void onOverlayPost(RenderGuiLayerEvent.Post event) {
+        if (!event.getName().equals(VanillaGuiLayers.CROSSHAIR)) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null || minecraft.options.hideGui || minecraft.options.renderDebug
+        if (minecraft.player == null || minecraft.options.hideGui || minecraft.getDebugOverlay().showDebugScreen()
                 || minecraft.player.isSpectator()
                 || minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK
                 || minecraft.getCameraEntity() != minecraft.player
@@ -62,13 +65,13 @@ public final class ThirdPersonCrosshairClient {
             return;
         }
         GuiGraphics graphics = event.getGuiGraphics();
-        int x = (event.getWindow().getGuiScaledWidth() - SIZE) / 2;
-        int y = (event.getWindow().getGuiScaledHeight() - SIZE) / 2;
+        int x = (graphics.guiWidth() - SIZE) / 2;
+        int y = (graphics.guiHeight() - SIZE) / 2;
         RenderSystem.enableBlend();
         RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-        graphics.blit(GUI_ICONS, x, y, 0, 0, SIZE, SIZE);
-        renderAttackIndicator(minecraft, graphics, event.getWindow().getGuiScaledWidth(), event.getWindow().getGuiScaledHeight());
+        graphics.blitSprite(CROSSHAIR, x, y, SIZE, SIZE);
+        renderAttackIndicator(minecraft, graphics, graphics.guiWidth(), graphics.guiHeight());
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
@@ -90,11 +93,11 @@ public final class ThirdPersonCrosshairClient {
         int y = height / 2 - 7 + 16;
         int x = width / 2 - 8;
         if (ready) {
-            graphics.blit(GUI_ICONS, x, y, 68, 94, 16, 16);
+            graphics.blitSprite(INDICATOR_FULL, x, y, 16, 16);
         } else if (strength < 1.0F) {
             int filled = (int) (strength * 17.0F);
-            graphics.blit(GUI_ICONS, x, y, 36, 94, 16, 4);
-            graphics.blit(GUI_ICONS, x, y, 52, 94, filled, 4);
+            graphics.blitSprite(INDICATOR_BACKGROUND, x, y, 16, 4);
+            graphics.blitSprite(INDICATOR_PROGRESS, 16, 4, 0, 0, x, y, filled, 4);
         }
     }
 

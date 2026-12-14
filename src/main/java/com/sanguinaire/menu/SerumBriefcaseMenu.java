@@ -11,7 +11,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 import java.util.List;
 
@@ -203,8 +203,7 @@ public class SerumBriefcaseMenu extends AbstractContainerMenu {
         @Override
         public int getMaxStackSize(ItemStack stack) {
             if (stack.is(com.sanguinaire.registry.ModItems.SERUM.get())
-                    && net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
-                    com.sanguinaire.registry.ModEnchantments.BRIEF_MANAGEMENT.get(), briefcase) > 0) {
+                    && com.sanguinaire.registry.ModEnchantments.getLevel(briefcase, com.sanguinaire.registry.ModEnchantments.BRIEF_MANAGEMENT) > 0) {
                 return BRIEF_MANAGEMENT_STACK;
             }
             return super.getMaxStackSize(stack);

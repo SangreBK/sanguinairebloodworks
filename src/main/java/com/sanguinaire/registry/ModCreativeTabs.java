@@ -13,13 +13,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 
 public final class ModCreativeTabs {
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Sanguinaire.MOD_ID);
 
-    public static final RegistryObject<CreativeModeTab> MAIN = TABS.register("main", () -> CreativeModeTab.builder()
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup." + Sanguinaire.MOD_ID))
             .icon(() -> new ItemStack(ModItems.SURGICAL_SAW.get()))
             .displayItems((parameters, output) -> {
@@ -49,14 +54,17 @@ public final class ModCreativeTabs {
                         output.accept(SerumItem.create(type));
                     }
                 }
-                for (RegistryObject<Item> part : ModItems.BODY_PARTS) {
+                for (DeferredItem<Item> part : ModItems.BODY_PARTS) {
                     output.accept(part.get());
                 }
                 // A book of every Sanguinaire enchantment.
-                for (RegistryObject<net.minecraft.world.item.enchantment.Enchantment> enchantment : ModEnchantments.ENCHANTMENTS.getEntries()) {
-                    output.accept(net.minecraft.world.item.EnchantedBookItem.createForEnchantment(
-                            new net.minecraft.world.item.enchantment.EnchantmentInstance(enchantment.get(), enchantment.get().getMaxLevel())));
-                }
+                // Enchantments are data-driven since 1.21, so they are looked up from the world's registries.
+                parameters.holders().lookup(Registries.ENCHANTMENT).ifPresent(enchantments -> {
+                    for (ResourceKey<Enchantment> key : ModEnchantments.ALL) {
+                        enchantments.get(key).ifPresent(enchantment -> output.accept(EnchantedBookItem.createForEnchantment(
+                                new EnchantmentInstance(enchantment, enchantment.value().getMaxLevel()))));
+                    }
+                });
                 // Serums from other mods' creatures (only those installed) close the list, apart from Sanguinaire's own.
                 for (MutationType type : MutationType.available()) {
                     if (type.getCompatMod() != null) {

@@ -14,16 +14,16 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.trading.MerchantOffer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.event.entity.living.ShieldBlockEvent;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +41,7 @@ import java.util.UUID;
  * The effect is lifted while transformed (the Weakened Hearts are hidden then) or under Physical Boost (which
  * suppresses them), and returns afterwards. It is shown as a permanent effect and can't be cured with milk.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class DecayedAnatomy {
     private static final int CHECK_INTERVAL = 10;
     private static final float DAMAGE_PENALTY = 2.0F;
@@ -59,7 +59,7 @@ public final class DecayedAnatomy {
 
     /** 0 (healthy), 1 or 2. Server side (effects are only known to their owner's client). */
     public static int getLevel(Player player) {
-        MobEffectInstance effect = player.getEffect(ModEffects.DECAYED_ANATOMY.get());
+        MobEffectInstance effect = player.getEffect(ModEffects.DECAYED_ANATOMY);
         return effect == null ? 0 : effect.getAmplifier() + 1;
     }
 
@@ -81,9 +81,8 @@ public final class DecayedAnatomy {
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.side != LogicalSide.SERVER || event.phase != TickEvent.Phase.END
-                || !(event.player instanceof ServerPlayer player)) {
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
         if (player.tickCount % CHECK_INTERVAL == 0) {
@@ -98,9 +97,9 @@ public final class DecayedAnatomy {
         if (target == current) {
             return;
         }
-        player.removeEffect(ModEffects.DECAYED_ANATOMY.get());
+        player.removeEffect(ModEffects.DECAYED_ANATOMY);
         if (target > 0) {
-            player.addEffect(new MobEffectInstance(ModEffects.DECAYED_ANATOMY.get(), MobEffectInstance.INFINITE_DURATION,
+            player.addEffect(new MobEffectInstance(ModEffects.DECAYED_ANATOMY, MobEffectInstance.INFINITE_DURATION,
                     target - 1, false, false, true));
         }
         if (target >= 2) {
@@ -127,7 +126,7 @@ public final class DecayedAnatomy {
      * Cane in sword mode. Runs after damage bonuses are added.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onLivingHurt(LivingHurtEvent event) {
+    public static void onLivingHurt(LivingIncomingDamageEvent event) {
         Entity source = event.getSource().getEntity();
         if (source instanceof ServerPlayer attacker && attacker != event.getEntity() && getLevel(attacker) > 0
                 && !isVileSwordHit(attacker, event)) {
@@ -135,7 +134,7 @@ public final class DecayedAnatomy {
         }
     }
 
-    private static boolean isVileSwordHit(ServerPlayer attacker, LivingHurtEvent event) {
+    private static boolean isVileSwordHit(ServerPlayer attacker, LivingIncomingDamageEvent event) {
         var weapon = attacker.getMainHandItem();
         return event.getSource().getDirectEntity() == attacker && weapon.getItem() instanceof VileCaneItem
                 && VileCaneItem.isSwordMode(weapon);
@@ -143,8 +142,8 @@ public final class DecayedAnatomy {
 
     /** Level I+: a shield that blocks anything gives way. */
     @SubscribeEvent
-    public static void onShieldBlock(ShieldBlockEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && getLevel(player) > 0 && player.isBlocking()) {
+    public static void onShieldBlock(LivingShieldBlockEvent event) {
+        if (event.getBlocked() && event.getEntity() instanceof ServerPlayer player && getLevel(player) > 0 && player.isBlocking()) {
             Item shield = player.getUseItem().getItem();
             player.getCooldowns().addCooldown(shield, SHIELD_DISABLE_TICKS);
             player.stopUsingItem();
@@ -156,9 +155,9 @@ public final class DecayedAnatomy {
     @SubscribeEvent
     public static void onEffectApplicable(MobEffectEvent.Applicable event) {
         if (event.getEntity() instanceof ServerPlayer player && getLevel(player) >= 2
-                && (event.getEffectInstance().getEffect() == MobEffects.DAMAGE_BOOST
-                || event.getEffectInstance().getEffect() == MobEffects.DAMAGE_RESISTANCE)) {
-            event.setResult(Event.Result.DENY);
+                && (event.getEffectInstance().getEffect().value() == MobEffects.DAMAGE_BOOST.value()
+                || event.getEffectInstance().getEffect().value() == MobEffects.DAMAGE_RESISTANCE.value())) {
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
 
@@ -179,7 +178,7 @@ public final class DecayedAnatomy {
     }
 
     @SubscribeEvent
-    public static void onLoggedOut(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLoggedOut(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_FOOD.remove(event.getEntity().getUUID());
     }
 }

@@ -16,6 +16,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import com.sanguinaire.util.ItemData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -47,17 +48,18 @@ public class BloodSampleItem extends Item {
 
     public static ItemStack create(BloodType type, @Nullable String donor) {
         ItemStack stack = new ItemStack(ModItems.BLOOD_SAMPLE.get());
-        CompoundTag tag = stack.getOrCreateTag();
-        tag.putString(TAG_TYPE, type.getId());
-        if (donor != null) {
-            tag.putString(TAG_DONOR, donor);
-        }
+        ItemData.update(stack, tag -> {
+            tag.putString(TAG_TYPE, type.getId());
+            if (donor != null) {
+                tag.putString(TAG_DONOR, donor);
+            }
+        });
         return stack;
     }
 
     @Nullable
     public static BloodType getType(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         if (!stack.is(ModItems.BLOOD_SAMPLE.get()) || tag == null || !tag.contains(TAG_TYPE, Tag.TAG_STRING)) {
             return null;
         }
@@ -66,14 +68,14 @@ public class BloodSampleItem extends Item {
 
     @Nullable
     public static String getDonor(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         return tag != null && tag.contains(TAG_DONOR, Tag.TAG_STRING) ? tag.getString(TAG_DONOR) : null;
     }
 
     /** The potion effects bound to this sample, in the order they were added (possibly none). */
     public static List<MobEffectInstance> getEffects(ItemStack stack) {
         List<MobEffectInstance> effects = new ArrayList<>();
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         if (tag == null) {
             return effects;
         }
@@ -100,7 +102,7 @@ public class BloodSampleItem extends Item {
     /** Whether this sample already carries an effect of the same kind. */
     public static boolean hasEffect(ItemStack stack, MobEffectInstance effect) {
         for (MobEffectInstance bound : getEffects(stack)) {
-            if (bound.getEffect() == effect.getEffect()) {
+            if (bound.getEffect().value() == effect.getEffect().value()) {
                 return true;
             }
         }
@@ -114,11 +116,12 @@ public class BloodSampleItem extends Item {
         effects.add(new MobEffectInstance(effect));
         ListTag list = new ListTag();
         for (MobEffectInstance bound : effects) {
-            list.add(bound.save(new CompoundTag()));
+            list.add(bound.save());
         }
-        CompoundTag tag = altered.getOrCreateTag();
-        tag.remove(TAG_EFFECT);
-        tag.put(TAG_EFFECTS, list);
+        ItemData.update(altered, tag -> {
+            tag.remove(TAG_EFFECT);
+            tag.put(TAG_EFFECTS, list);
+        });
         return altered;
     }
 
@@ -141,7 +144,7 @@ public class BloodSampleItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         BloodType type = getType(stack);
         if (type == null) {
             return;
@@ -157,7 +160,7 @@ public class BloodSampleItem extends Item {
     public static void addEffectLines(List<MobEffectInstance> effects, List<Component> tooltip) {
         for (MobEffectInstance effect : effects) {
             tooltip.add(Component.translatable("tooltip." + Sanguinaire.MOD_ID + ".blood.infused", describeEffect(effect))
-                    .withStyle(effect.getEffect().getCategory().getTooltipFormatting()));
+                    .withStyle(effect.getEffect().value().getCategory().getTooltipFormatting()));
         }
     }
 
@@ -167,8 +170,8 @@ public class BloodSampleItem extends Item {
         if (effect.getAmplifier() > 0) {
             text = Component.translatable("potion.withAmplifier", text, Component.translatable("potion.potency." + effect.getAmplifier()));
         }
-        if (!effect.getEffect().isInstantenous() && effect.getDuration() > 20) {
-            text = Component.translatable("potion.withDuration", text, MobEffectUtil.formatDuration(effect, 1.0F));
+        if (!effect.getEffect().value().isInstantenous() && effect.getDuration() > 20) {
+            text = Component.translatable("potion.withDuration", text, MobEffectUtil.formatDuration(effect, 1.0F, 20.0F));
         }
         return text;
     }

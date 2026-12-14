@@ -18,8 +18,8 @@ public class DecayedAnatomyEffect extends MobEffect {
         super(MobEffectCategory.HARMFUL, 0x5E6B2C);
     }
 
-    /** Milk can't cure rot. (Forge hook; if it is ever missing, the effect is simply re-applied within a second.) */
-    public List<ItemStack> getCurativeItems() {
-        return new ArrayList<>();
+    /** Milk can't cure rot: no cures at all (NeoForge hook; the effect is also re-applied within a second). */
+    @Override
+    public void fillEffectCures(java.util.Set<net.neoforged.neoforge.common.EffectCure> cures, net.minecraft.world.effect.MobEffectInstance instance) {
     }
 }

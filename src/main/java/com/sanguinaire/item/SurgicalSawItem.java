@@ -2,16 +2,16 @@ package com.sanguinaire.item;
 
 import com.sanguinaire.registry.ModEnchantments;
 
-import com.google.common.collect.ImmutableMultimap;
-import com.google.common.collect.Multimap;
+import net.minecraft.core.Holder;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 
@@ -33,34 +33,27 @@ public class SurgicalSawItem extends Item {
     /** Same enchantability as iron tools. */
     private static final int ENCHANTMENT_VALUE = 14;
 
-    private final Multimap<Attribute, AttributeModifier> mainHandModifiers;
+    private static final ItemAttributeModifiers MODIFIERS = ItemAttributeModifiers.builder()
+            .add(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_ID, ATTACK_DAMAGE_BONUS,
+                    AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)
+            .add(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_ID, ATTACK_SPEED_MODIFIER,
+                    AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)
+            .build();
 
     public SurgicalSawItem(Properties properties) {
-        super(properties);
-        ImmutableMultimap.Builder<Attribute, AttributeModifier> builder = ImmutableMultimap.builder();
-        builder.put(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_UUID, "Weapon modifier",
-                ATTACK_DAMAGE_BONUS, AttributeModifier.Operation.ADDITION));
-        builder.put(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_UUID, "Weapon modifier",
-                ATTACK_SPEED_MODIFIER, AttributeModifier.Operation.ADDITION));
-        this.mainHandModifiers = builder.build();
+        super(properties.attributes(MODIFIERS));
     }
 
-    public static boolean isAllowedEnchantment(Enchantment enchantment) {
-        return enchantment == Enchantments.SHARPNESS
-                || enchantment == Enchantments.UNBREAKING
-                || enchantment == Enchantments.MENDING
-                || enchantment == ModEnchantments.VIVISECTION.get();
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    public Multimap<Attribute, AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot) {
-        return slot == EquipmentSlot.MAINHAND ? mainHandModifiers : super.getDefaultAttributeModifiers(slot);
+    public static boolean isAllowedEnchantment(Holder<Enchantment> enchantment) {
+        return enchantment.is(Enchantments.SHARPNESS)
+                || enchantment.is(Enchantments.UNBREAKING)
+                || enchantment.is(Enchantments.MENDING)
+                || enchantment.is(ModEnchantments.VIVISECTION);
     }
 
     @Override
     public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
-        stack.hurtAndBreak(1, attacker, entity -> entity.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+        stack.hurtAndBreak(1, attacker, EquipmentSlot.MAINHAND);
         return true;
     }
 
@@ -74,12 +67,15 @@ public class SurgicalSawItem extends Item {
         return repair.is(Items.IRON_INGOT);
     }
 
-    /**
-     * Forge routes both the enchanting table and anvil compatibility checks
-     * ({@link Enchantment#canEnchant(ItemStack)}) through this method, so it fully restricts the saw.
-     */
+    /** Anvil (and any other) check: only the whitelisted enchantments fit. */
     @Override
-    public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
+    public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
+        return isAllowedEnchantment(enchantment);
+    }
+
+    /** Enchanting table check. Mending stays treasure-only, as in vanilla. */
+    @Override
+    public boolean isPrimaryItemFor(ItemStack stack, Holder<Enchantment> enchantment) {
         return isAllowedEnchantment(enchantment);
     }
 }

@@ -2,6 +2,8 @@ package com.sanguinaire.block;
 
 import com.sanguinaire.blockentity.SanguineAlembicBlockEntity;
 import com.sanguinaire.registry.ModBlockEntities;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -14,6 +16,8 @@ import org.jetbrains.annotations.Nullable;
 
 /** Sanguine Alembic: binds a potion's effect to a Blood Sample. */
 public class SanguineAlembicBlock extends MachineBlock {
+    public static final MapCodec<SanguineAlembicBlock> CODEC = simpleCodec(SanguineAlembicBlock::new);
+
     public SanguineAlembicBlock(Properties properties) {
         super(properties);
         registerDefaultState(defaultBlockState().setValue(HAS_RESULT, false));
@@ -35,5 +39,10 @@ public class SanguineAlembicBlock extends MachineBlock {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         return level.isClientSide() ? null
                 : createTickerHelper(type, ModBlockEntities.SANGUINE_ALEMBIC.get(), SanguineAlembicBlockEntity::serverTick);
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return CODEC;
     }
 }

@@ -21,9 +21,11 @@ build
 eclipse
 run
 run-data
+run-neoforge
 
 # build output
 build.log
 
 # test-only jars of other mods (not ours to redistribute)
 libs
+run-neoforge

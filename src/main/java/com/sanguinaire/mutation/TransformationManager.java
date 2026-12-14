@@ -24,6 +24,9 @@ import com.sanguinaire.registry.ModEffects;
 import com.sanguinaire.player.PlayerMutationData;
 import com.sanguinaire.player.PlayerMutationProvider;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import com.sanguinaire.util.ItemData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -64,7 +67,7 @@ import org.joml.Vector3f;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.ForgeMod;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -100,31 +103,25 @@ public final class TransformationManager {
     /** Nausea needs a few seconds left to show its full wobble, so the aura keeps 5 seconds topped up. */
     private static final int SICKENING_AURA_DURATION = 100;
 
-    private record StatModifier(Supplier<Attribute> attribute, UUID id, String name, ToDoubleFunction<TransformationStats> target) {
+    private record StatModifier(Supplier<Holder<Attribute>> attribute, ResourceLocation id, ToDoubleFunction<TransformationStats> target) {
     }
 
     private static final List<StatModifier> STAT_MODIFIERS = List.of(
-            new StatModifier(() -> Attributes.MAX_HEALTH, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a01"),
-                    "Sanguinaire transformation health", TransformationStats::maxHealth),
-            new StatModifier(() -> Attributes.ARMOR, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a02"),
-                    "Sanguinaire transformation armor", TransformationStats::armor),
-            new StatModifier(() -> Attributes.ARMOR_TOUGHNESS, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a03"),
-                    "Sanguinaire transformation toughness", TransformationStats::armorToughness),
-            new StatModifier(() -> Attributes.KNOCKBACK_RESISTANCE, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a04"),
-                    "Sanguinaire transformation knockback resistance", TransformationStats::knockbackResistance),
-            new StatModifier(() -> Attributes.ATTACK_DAMAGE, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a05"),
-                    "Sanguinaire transformation attack damage", TransformationStats::attackDamage),
-            new StatModifier(() -> Attributes.ATTACK_SPEED, UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a06"),
-                    "Sanguinaire transformation attack speed", TransformationStats::attackSpeed));
-    private static final UUID STEP_UP_ID = UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a07");
-    private static final UUID SWIM_SPEED_ID = UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a08");
-    private static final UUID NIGHT_SPEED_ID = UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a09");
-    private static final UUID REACH_ID = UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a0a");
-    private static final UUID SWIFT_ID = UUID.fromString("5b0c9d7e-1f43-4a7e-9a1d-0c6a3e0b7a0b");
+            new StatModifier(() -> Attributes.MAX_HEALTH, Sanguinaire.id("transform.max_health"), TransformationStats::maxHealth),
+            new StatModifier(() -> Attributes.ARMOR, Sanguinaire.id("transform.armor"), TransformationStats::armor),
+            new StatModifier(() -> Attributes.ARMOR_TOUGHNESS, Sanguinaire.id("transform.armor_toughness"), TransformationStats::armorToughness),
+            new StatModifier(() -> Attributes.KNOCKBACK_RESISTANCE, Sanguinaire.id("transform.knockback_resistance"), TransformationStats::knockbackResistance),
+            new StatModifier(() -> Attributes.ATTACK_DAMAGE, Sanguinaire.id("transform.attack_damage"), TransformationStats::attackDamage),
+            new StatModifier(() -> Attributes.ATTACK_SPEED, Sanguinaire.id("transform.attack_speed"), TransformationStats::attackSpeed));
+    private static final ResourceLocation STEP_UP_ID = Sanguinaire.id("transform.step_up");
+    private static final ResourceLocation SWIM_SPEED_ID = Sanguinaire.id("transform.swim_speed");
+    private static final ResourceLocation NIGHT_SPEED_ID = Sanguinaire.id("transform.night_speed");
+    private static final ResourceLocation REACH_ID = Sanguinaire.id("transform.reach");
+    private static final ResourceLocation SWIFT_ID = Sanguinaire.id("transform.swift");
     /** SWIFT: vanilla sprinting is +30%, so +30% makes walking as fast as a normal sprint (and sprinting faster). */
     private static final double SWIFT_BONUS = 0.3D;
     /** Form-wide speed change (MutationType#getSpeedMultiplierBonus, e.g. the Abomination's -30%). */
-    private static final UUID FORM_SPEED_ID = UUID.fromString("c3d1e8a4-6b2f-4f0d-8e5a-7a9b0c1d2e3f");
+    private static final ResourceLocation FORM_SPEED_ID = Sanguinaire.id("transform.form_speed");
     /** Speed I: +20% movement speed. */
     private static final double NIGHT_SPEED_BONUS = 0.2D;
     private static final double WARDEN_CALM_RADIUS = 48.0D;
@@ -301,8 +298,8 @@ public final class TransformationManager {
             }
         }
         for (MobEffectInstance bound : blood.effects()) {
-            if (bound.getEffect().isInstantenous()) {
-                bound.getEffect().applyInstantenousEffect(null, null, player, bound.getAmplifier(), 1.0D);
+            if (bound.getEffect().value().isInstantenous()) {
+                bound.getEffect().value().applyInstantenousEffect(null, null, player, bound.getAmplifier(), 1.0D);
             } else {
                 player.addEffect(new MobEffectInstance(bound));
             }
@@ -343,7 +340,7 @@ public final class TransformationManager {
      */
     public static void tickPhysicalBoost(ServerPlayer player) {
         data(player).ifPresent(data -> {
-            MobEffectInstance effect = player.getEffect(ModEffects.PHYSICAL_BOOST.get());
+            MobEffectInstance effect = player.getEffect(ModEffects.PHYSICAL_BOOST);
             int ticks = effect == null ? 0 : Math.max(1, effect.getDuration());
             boolean wasActive = data.getPhysicalBoostTicks() > 0;
             data.setPhysicalBoostTicks(ticks);
@@ -400,10 +397,10 @@ public final class TransformationManager {
                 boolean returnToOffhand = slot == EquipmentSlot.OFFHAND
                         && stack.getItem() instanceof com.sanguinaire.item.SerumBriefcaseItem;
                 if (returnToOffhand) {
-                    stack.getOrCreateTag().putBoolean(TAG_OFFHAND_STASH, true);
+                    ItemData.update(stack, tag -> tag.putBoolean(TAG_OFFHAND_STASH, true));
                 }
                 if (!stash(player, stack) && returnToOffhand) {
-                    stack.removeTagKey(TAG_OFFHAND_STASH); // dropped on the ground: nothing to bring back
+                    ItemData.remove(stack, TAG_OFFHAND_STASH); // dropped on the ground: nothing to bring back
                 }
             }
         }
@@ -421,10 +418,10 @@ public final class TransformationManager {
         boolean restored = !player.isAlive();
         for (int i = 0; i < inventory.items.size(); i++) {
             ItemStack stack = inventory.items.get(i);
-            if (stack.isEmpty() || !stack.hasTag() || !stack.getTag().getBoolean(TAG_OFFHAND_STASH)) {
+            if (stack.isEmpty() || !ItemData.getOrEmpty(stack).getBoolean(TAG_OFFHAND_STASH)) {
                 continue;
             }
-            stack.removeTagKey(TAG_OFFHAND_STASH);
+            ItemData.remove(stack, TAG_OFFHAND_STASH);
             if (!restored && player.getOffhandItem().isEmpty()) {
                 inventory.items.set(i, ItemStack.EMPTY);
                 player.setItemSlot(EquipmentSlot.OFFHAND, stack);
@@ -451,90 +448,90 @@ public final class TransformationManager {
     private static void applyStats(ServerPlayer player, MutationType type) {
         TransformationStats stats = type.getStats();
         for (StatModifier modifier : STAT_MODIFIERS) {
-            Attribute attribute = modifier.attribute().get();
+            Holder<Attribute> attribute = modifier.attribute().get();
             AttributeInstance instance = player.getAttribute(attribute);
             if (instance == null) {
                 continue;
             }
             // Clamp to the attribute's legal range first (e.g. toughness <= 20); otherwise the clamped value would
             // never match the target and the correction below would grow every tick.
-            double target = attribute.sanitizeValue(modifier.target().applyAsDouble(stats));
+            double target = attribute.value().sanitizeValue(modifier.target().applyAsDouble(stats));
             AttributeModifier existing = instance.getModifier(modifier.id());
-            double currentWithout = instance.getValue() - (existing == null ? 0.0D : existing.getAmount());
+            double currentWithout = instance.getValue() - (existing == null ? 0.0D : existing.amount());
             double wanted = target - currentWithout;
-            if (existing != null && Math.abs(existing.getAmount() - wanted) < 1.0E-4D) {
+            if (existing != null && Math.abs(existing.amount() - wanted) < 1.0E-4D) {
                 continue;
             }
             instance.removeModifier(modifier.id());
             if (Math.abs(wanted) > 1.0E-4D) {
-                instance.addTransientModifier(new AttributeModifier(modifier.id(), modifier.name(), wanted,
-                        AttributeModifier.Operation.ADDITION));
+                instance.addTransientModifier(new AttributeModifier(modifier.id(), wanted,
+                        AttributeModifier.Operation.ADD_VALUE));
             }
         }
 
-        AttributeInstance stepHeight = player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get());
+        AttributeInstance stepHeight = player.getAttribute(Attributes.STEP_HEIGHT);
         if (stepHeight != null) {
             boolean wantsStep = type.hasTrait(MutationTrait.STEP_UP);
             boolean hasStep = stepHeight.getModifier(STEP_UP_ID) != null;
             if (wantsStep && !hasStep) {
-                stepHeight.addTransientModifier(new AttributeModifier(STEP_UP_ID, "Sanguinaire step up", STEP_UP_BONUS,
-                        AttributeModifier.Operation.ADDITION));
+                stepHeight.addTransientModifier(new AttributeModifier(STEP_UP_ID, STEP_UP_BONUS,
+                        AttributeModifier.Operation.ADD_VALUE));
             } else if (!wantsStep && hasStep) {
                 stepHeight.removeModifier(STEP_UP_ID);
             }
         }
         applySwimSpeed(player, type);
         applyReach(player, type.getReachBonus());
-        applyTraitModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), SWIFT_ID, "Sanguinaire swiftness",
-                type.hasTrait(MutationTrait.SWIFT), SWIFT_BONUS, AttributeModifier.Operation.MULTIPLY_TOTAL);
-        applyTraitModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), FORM_SPEED_ID, "Sanguinaire form speed",
-                type.getSpeedMultiplierBonus() != 0.0D, type.getSpeedMultiplierBonus(), AttributeModifier.Operation.MULTIPLY_TOTAL);
+        applyTraitModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), SWIFT_ID,
+                type.hasTrait(MutationTrait.SWIFT), SWIFT_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        applyTraitModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), FORM_SPEED_ID,
+                type.getSpeedMultiplierBonus() != 0.0D, type.getSpeedMultiplierBonus(), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
     }
 
     /** Melee reach bonus of the current form (Fade Hound +2.5, Goatman +0.65), replaced whenever the amount changes. */
     private static void applyReach(ServerPlayer player, double bonus) {
-        AttributeInstance reach = player.getAttribute(ForgeMod.ENTITY_REACH.get());
+        AttributeInstance reach = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
         if (reach == null) {
             return;
         }
         AttributeModifier existing = reach.getModifier(REACH_ID);
-        if (existing != null && existing.getAmount() == bonus) {
+        if (existing != null && existing.amount() == bonus) {
             return;
         }
         reach.removeModifier(REACH_ID);
         if (bonus > 0.0D) {
-            reach.addTransientModifier(new AttributeModifier(REACH_ID, "Sanguinaire reach", bonus, AttributeModifier.Operation.ADDITION));
+            reach.addTransientModifier(new AttributeModifier(REACH_ID, bonus, AttributeModifier.Operation.ADD_VALUE));
         }
     }
 
     /** Adds or removes one fixed trait-driven attribute modifier, touching nothing when it is already right. */
-    private static void applyTraitModifier(@Nullable AttributeInstance instance, UUID id, String name, boolean wanted,
+    private static void applyTraitModifier(@Nullable AttributeInstance instance, ResourceLocation id, boolean wanted,
                                            double amount, AttributeModifier.Operation operation) {
         if (instance == null) {
             return;
         }
         boolean present = instance.getModifier(id) != null;
         if (wanted && !present) {
-            instance.addTransientModifier(new AttributeModifier(id, name, amount, operation));
+            instance.addTransientModifier(new AttributeModifier(id, amount, operation));
         } else if (!wanted && present) {
             instance.removeModifier(id);
         }
     }
 
     private static void applySwimSpeed(ServerPlayer player, MutationType type) {
-        AttributeInstance swimSpeed = player.getAttribute(ForgeMod.SWIM_SPEED.get());
+        AttributeInstance swimSpeed = player.getAttribute(NeoForgeMod.SWIM_SPEED);
         if (swimSpeed == null) {
             return;
         }
         double bonus = type.hasTrait(MutationTrait.SWIFT_SWIMMER) ? type.getSwimSpeedBonus() : 0.0D;
         AttributeModifier existing = swimSpeed.getModifier(SWIM_SPEED_ID);
-        if (existing != null && existing.getAmount() == bonus) {
+        if (existing != null && existing.amount() == bonus) {
             return;
         }
         swimSpeed.removeModifier(SWIM_SPEED_ID);
         if (bonus > 0.0D) {
-            swimSpeed.addTransientModifier(new AttributeModifier(SWIM_SPEED_ID, "Sanguinaire swim speed", bonus,
-                    AttributeModifier.Operation.MULTIPLY_TOTAL));
+            swimSpeed.addTransientModifier(new AttributeModifier(SWIM_SPEED_ID, bonus,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         }
     }
 
@@ -545,11 +542,11 @@ public final class TransformationManager {
                 instance.removeModifier(modifier.id());
             }
         }
-        AttributeInstance stepHeight = player.getAttribute(ForgeMod.STEP_HEIGHT_ADDITION.get());
+        AttributeInstance stepHeight = player.getAttribute(Attributes.STEP_HEIGHT);
         if (stepHeight != null) {
             stepHeight.removeModifier(STEP_UP_ID);
         }
-        AttributeInstance swimSpeed = player.getAttribute(ForgeMod.SWIM_SPEED.get());
+        AttributeInstance swimSpeed = player.getAttribute(NeoForgeMod.SWIM_SPEED);
         if (swimSpeed != null) {
             swimSpeed.removeModifier(SWIM_SPEED_ID);
         }
@@ -559,7 +556,7 @@ public final class TransformationManager {
             speed.removeModifier(SWIFT_ID);
             speed.removeModifier(FORM_SPEED_ID);
         }
-        AttributeInstance reach = player.getAttribute(ForgeMod.ENTITY_REACH.get());
+        AttributeInstance reach = player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
         if (reach != null) {
             reach.removeModifier(REACH_ID);
         }
@@ -702,7 +699,7 @@ public final class TransformationManager {
             player.clearFire();
         }
         if (type.hasTrait(MutationTrait.BURNS_IN_SUNLIGHT) && isSunBurnTick(player)) {
-            player.setSecondsOnFire(8);
+            player.igniteForSeconds(8.0F);
         }
         if (type.hasTrait(MutationTrait.HURT_BY_WATER) && age % 10 == 0 && player.isInWaterRainOrBubble()) {
             player.hurt(player.damageSources().drown(), 1.0F);
@@ -748,7 +745,7 @@ public final class TransformationManager {
         }
     }
 
-    private static void removeAuraEffect(LivingEntity entity, MobEffect effect) {
+    private static void removeAuraEffect(LivingEntity entity, Holder<MobEffect> effect) {
         MobEffectInstance instance = entity.getEffect(effect);
         if (instance != null && instance.getAmplifier() == 0 && instance.getDuration() <= SICKENING_AURA_DURATION) {
             entity.removeEffect(effect);
@@ -773,8 +770,7 @@ public final class TransformationManager {
         boolean active = type.hasTrait(MutationTrait.NIGHT_HUNTER) && isNightHunting(player);
         boolean present = speed.getModifier(NIGHT_SPEED_ID) != null;
         if (active && !present) {
-            speed.addTransientModifier(new AttributeModifier(NIGHT_SPEED_ID, "Sanguinaire night hunter",
-                    NIGHT_SPEED_BONUS, AttributeModifier.Operation.MULTIPLY_TOTAL));
+            speed.addTransientModifier(new AttributeModifier(NIGHT_SPEED_ID, NIGHT_SPEED_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         } else if (!active && present) {
             speed.removeModifier(NIGHT_SPEED_ID);
         }

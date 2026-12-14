@@ -14,12 +14,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,7 +32,7 @@ import java.util.List;
  * the case (or the inventory, if the case is full). Nothing happens while that briefcase's menu is open, so its
  * contents can never be edited from two places at once.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class EquipmentEnchantmentEvents {
     public static final float GAMBLE_THRESHOLD = 8.0F;
     private static final float FREE_CHANCE = 0.5F;
@@ -42,8 +41,8 @@ public final class EquipmentEnchantmentEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDamage(LivingDamageEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || event.getAmount() < GAMBLE_THRESHOLD || !player.isAlive()
+    public static void onDamage(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || event.getNewDamage() < GAMBLE_THRESHOLD || !player.isAlive()
                 || player.containerMenu instanceof SerumBriefcaseMenu) {
             return;
         }
@@ -78,7 +77,7 @@ public final class EquipmentEnchantmentEvents {
                 }
             }
             handler.saveTo(briefcase);
-            player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER,
+            player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ARMOR_EQUIP_LEATHER.value(),
                     SoundSource.PLAYERS, 0.8F, free ? 1.4F : 0.8F);
             player.displayClientMessage(Component.translatable("message." + Sanguinaire.MOD_ID
                     + (free ? ".serum_gamble_free" : ".serum_gamble"), name).withStyle(ChatFormatting.GOLD), false);
@@ -90,7 +89,7 @@ public final class EquipmentEnchantmentEvents {
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.getItem() instanceof SerumBriefcaseItem
-                    && EnchantmentHelper.getItemEnchantmentLevel(ModEnchantments.SERUM_GAMBLE.get(), stack) > 0) {
+                    && ModEnchantments.getLevel(stack, ModEnchantments.SERUM_GAMBLE) > 0) {
                 return stack;
             }
         }

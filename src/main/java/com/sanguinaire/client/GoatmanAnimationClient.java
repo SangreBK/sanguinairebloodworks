@@ -6,7 +6,7 @@ import com.sanguinaire.network.ModNetwork;
 
 import net.minecraft.client.player.Input;
 
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 
 import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.mutation.GoatmanAttacks;
@@ -16,12 +16,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -40,7 +40,7 @@ import java.util.Map;
  * swings nor hits (mining blocks is left alone). The server enforces the same wait. A Rotting Abomination is also
  * rooted for the whole attack: its movement input is zeroed while the animation plays.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class GoatmanAnimationClient {
     private static final float ROAR_SECONDS = 1.0F;
 
@@ -113,9 +113,9 @@ public final class GoatmanAnimationClient {
      * shows {@code swingTime == 0} on a tick we look at). Sneaking, sprinting and jumping change none of this.
      */
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (event.phase != TickEvent.Phase.END || minecraft.level == null || minecraft.isPaused()) {
+        if (minecraft.level == null || minecraft.isPaused()) {
             return;
         }
         for (Player player : minecraft.level.players()) {

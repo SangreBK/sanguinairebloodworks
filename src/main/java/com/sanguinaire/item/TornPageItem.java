@@ -22,6 +22,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
+import com.sanguinaire.util.ItemData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -50,7 +53,7 @@ public class TornPageItem extends Item {
 
     public static ItemStack create(ResearchNote note) {
         ItemStack stack = new ItemStack(ModItems.TORN_PAGE.get());
-        stack.getOrCreateTag().putString(TAG_NOTE, note.getId());
+        ItemData.update(stack, tag -> tag.putString(TAG_NOTE, note.getId()));
         return stack;
     }
 
@@ -66,7 +69,7 @@ public class TornPageItem extends Item {
 
     @Nullable
     public static ResearchNote getNote(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
+        CompoundTag tag = ItemData.getTag(stack);
         if (tag == null) {
             return null;
         }
@@ -82,7 +85,8 @@ public class TornPageItem extends Item {
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
         if (!level.isClientSide() && getNote(stack) == null) {
-            stack.getOrCreateTag().putString(TAG_NOTE, randomNote(level.getRandom()).getId());
+            String id = randomNote(level.getRandom()).getId();
+            ItemData.update(stack, tag -> tag.putString(TAG_NOTE, id));
         }
     }
 
@@ -119,10 +123,10 @@ public class TornPageItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         ResearchNote note = getNote(stack);
         // Tooltips are built on the client: only the viewer's own knowledge (ClientResearchCache) decides.
-        if (note != null && level != null && level.isClientSide() && ClientResearchCache.isSerumUnlocked(note.getId())) {
+        if (note != null && FMLEnvironment.dist == Dist.CLIENT && ClientResearchCache.isSerumUnlocked(note.getId())) {
             tooltip.add(Component.translatable("tooltip." + Sanguinaire.MOD_ID + ".torn_page.known", note.getSubject())
                     .withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
             return;

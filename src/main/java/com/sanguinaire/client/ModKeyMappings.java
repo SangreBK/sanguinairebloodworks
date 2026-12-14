@@ -2,7 +2,7 @@ package com.sanguinaire.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
-import net.minecraftforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
 /** Client key mappings. Registered in {@link ClientModEvents}; rebindable in Controls like any vanilla key. */

@@ -4,7 +4,7 @@ import com.sanguinaire.Sanguinaire;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobType;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.entity.ambient.AmbientCreature;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.WaterAnimal;
@@ -78,7 +78,7 @@ public enum BloodType {
         if (entity instanceof Player || entity instanceof AbstractVillager || entity instanceof AbstractIllager) {
             return HUMANOID;
         }
-        if (entity instanceof Enemy || entity.getMobType() == MobType.ARTHROPOD) {
+        if (entity instanceof Enemy || entity.getType().is(EntityTypeTags.ARTHROPOD)) {
             return MONSTER;
         }
         if (entity instanceof Animal || entity instanceof WaterAnimal || entity instanceof AmbientCreature) {

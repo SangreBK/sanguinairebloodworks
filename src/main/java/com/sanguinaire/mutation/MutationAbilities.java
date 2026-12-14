@@ -8,6 +8,7 @@ import net.minecraft.sounds.SoundEvent;
 
 import net.minecraft.world.entity.EntityType;
 
+import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
 
 import org.joml.Vector3f;
@@ -58,12 +59,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.entity.EntityTeleportEvent;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -185,29 +187,6 @@ public final class MutationAbilities {
     public static final int RAVAGER_ROAR_ANIMATION_TICKS = 20;
     /** Wolf rage: the puppet shows the angry wolf texture for the duration. */
     public static final int ANIMATION_WOLF_RAGE = 8;
-    /** Skarrier's Dragger: its "dragging" animation while the web hauls a victim in. */
-    public static final int ANIMATION_DRAGGER_WEB = 9;
-    private static final String COOLDOWN_DRAGGER_WEB = "dragger_web";
-    /** The mob tries its drag attack every 10 seconds. */
-    private static final int DRAGGER_WEB_COOLDOWN_TICKS = 10 * 20;
-    /** Skarrier's Wrought: shield wind-up, then the shield stance. */
-    public static final int ANIMATION_WROUGHT_SHIELD = 10;
-    private static final String COOLDOWN_WROUGHT_SHIELD = "wrought_shield";
-    private static final int WROUGHT_SHIELD_COOLDOWN_TICKS = 10 * 20;
-    /** Skarrier's Voidrake: its shooting animation. */
-    public static final int ANIMATION_VOIDRAKE_SHOT = 11;
-    private static final String COOLDOWN_VOIDRAKE_SHOT = "voidrake_shot";
-    private static final int VOIDRAKE_SHOT_COOLDOWN_TICKS = 5 * 20;
-    /** Skarrier's Viruleon: its tail strike (stinger hold) animation. */
-    public static final int ANIMATION_VIRULEON_STING = 12;
-    private static final String COOLDOWN_VIRULEON_STING = "viruleon_sting";
-    private static final int VIRULEON_STING_COOLDOWN_TICKS = 8 * 20;
-    /** Skarrier's Hellamander: its fire-breathing animation. */
-    public static final int ANIMATION_HELLAMANDER_BREATH = 13;
-    /** Skarrier's Hellamander: shows its lit-up texture for the duration (0 ends it). */
-    public static final int ANIMATION_HELLAMANDER_IGNITED = 14;
-    private static final String COOLDOWN_HELLAMANDER_BREATH = "hellamander_breath";
-    private static final int HELLAMANDER_BREATH_COOLDOWN_TICKS = 10 * 20;
     /** How long the split lasts; the hound cannot be hurt for this long. */
     public static final int FADE_SPLIT_TICKS = 20;
     /** Dash trail: violet dust every quarter block along three streaks. */
@@ -297,11 +276,6 @@ public final class MutationAbilities {
             case GOAT -> ram(player);
             case WOLF -> wolfRage(player);
             case ENDER_DRAGON -> shootDragonFireball(player);
-            case DRAGGER -> draggerWeb(player);
-            case WROUGHT -> wroughtShield(player);
-            case VOIDRAKE -> voidrakeShot(player);
-            case VIRULEON -> viruleonSting(player);
-            case HELLAMANDER -> hellamanderBreath(player);
             default -> {
                 // This transformation has no active ability.
             }
@@ -312,7 +286,7 @@ public final class MutationAbilities {
         return switch (type) {
             case CREEPER, WARDEN, ENDERMAN, GHAST, GUARDIAN, ELDER_GUARDIAN, VILLAGER,
                  GOATMAN, ROTTING_ABOMINATION, FADEHOUND, RAVAGER, SPIDER, VENOMOUS_SPIDER, ZOMBIE, HUSK, DROWNED,
-                 PHANTOM, GOAT, WOLF, ENDER_DRAGON, DRAGGER, WROUGHT, VOIDRAKE, VIRULEON, HELLAMANDER -> true;
+                 PHANTOM, GOAT, WOLF, ENDER_DRAGON -> true;
             default -> false;
         };
     }
@@ -474,7 +448,7 @@ public final class MutationAbilities {
         double x = destination.getX() + 0.5D;
         double y = destination.getY();
         double z = destination.getZ() + 0.5D;
-        EntityTeleportEvent.EnderEntity event = ForgeEventFactory.onEnderTeleport(player, x, y, z);
+        EntityTeleportEvent.EnderEntity event = EventHooks.onEnderTeleport(player, x, y, z);
         if (event.isCanceled()) {
             return;
         }
@@ -505,7 +479,7 @@ public final class MutationAbilities {
     private static void fireFireball(ServerPlayer player) {
         Level level = player.level();
         Vec3 look = player.getLookAngle();
-        LargeFireball fireball = new LargeFireball(level, player, look.x, look.y, look.z, GHAST_EXPLOSION_POWER);
+        LargeFireball fireball = new LargeFireball(level, player, new Vec3(look.x, look.y, look.z), GHAST_EXPLOSION_POWER);
         Vec3 spawn = player.getEyePosition().add(look.scale(1.5D));
         fireball.setPos(spawn.x, spawn.y, spawn.z);
         level.addFreshEntity(fireball);
@@ -527,7 +501,7 @@ public final class MutationAbilities {
         Level level = player.level();
         Vec3 look = player.getLookAngle();
         net.minecraft.world.entity.projectile.DragonFireball fireball =
-                new net.minecraft.world.entity.projectile.DragonFireball(level, player, look.x, look.y, look.z);
+                new net.minecraft.world.entity.projectile.DragonFireball(level, player, new Vec3(look.x, look.y, look.z));
         // From the head, clear of the dragon's own hitbox.
         Vec3 spawn = player.getEyePosition().add(look.scale(2.5D));
         fireball.setPos(spawn.x, spawn.y, spawn.z);
@@ -767,7 +741,7 @@ public final class MutationAbilities {
      */
     public static void onEmptySwing(ServerPlayer player) {
         if (GoatmanAttacks.hasAreaAttack(TransformationManager.getActive(player))) {
-            GoatmanAttacks.queueSlam(player); // the slam (or the Wrought's sweep) needs no target
+            GoatmanAttacks.queueSlam(player); // the slam needs no target
             return;
         }
         if (TransformationManager.getActive(player) != MutationType.RAVAGER) {
@@ -791,8 +765,8 @@ public final class MutationAbilities {
             return;
         }
         player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, SPIDER_STEALTH_TICKS, 0, false, false, true));
-        MobEffect[] boons = {MobEffects.DAMAGE_BOOST, MobEffects.MOVEMENT_SPEED, MobEffects.REGENERATION};
-        player.addEffect(new MobEffectInstance(boons[player.getRandom().nextInt(boons.length)], SPIDER_STEALTH_TICKS, 0));
+        List<Holder<MobEffect>> boons = List.of(MobEffects.DAMAGE_BOOST, MobEffects.MOVEMENT_SPEED, MobEffects.REGENERATION);
+        player.addEffect(new MobEffectInstance(boons.get(player.getRandom().nextInt(boons.size())), SPIDER_STEALTH_TICKS, 0));
         level.sendParticles(ParticleTypes.LARGE_SMOKE, player.getX(), player.getY(0.4D), player.getZ(), 16, 0.4D, 0.25D, 0.4D, 0.02D);
         level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.SPIDER_AMBIENT, SoundSource.PLAYERS, 1.0F, 0.7F);
         startCooldown(player, COOLDOWN_SPIDER_STEALTH, SPIDER_STEALTH_COOLDOWN_TICKS);
@@ -1030,67 +1004,8 @@ public final class MutationAbilities {
         }
     }
 
-    // ---- Compatibility: Skarrier Mobs ----------------------------------------------------------------------
-
-    /**
-     * Dragger (Skarrier Mobs): shoots a strand of web at the creature under the crosshair (up to 10 blocks) and hauls
-     * it in for 5 seconds, like the mob's own drag attack ({@link com.sanguinaire.compat.skarrier.SkarrierCompat}).
-     * Missing costs nothing.
-     */
-    private static void draggerWeb(ServerPlayer player) {
-        if (!checkCooldown(player, COOLDOWN_DRAGGER_WEB)) {
-            return;
-        }
-        Vec3 start = player.getEyePosition();
-        Vec3 end = start.add(player.getLookAngle().scale(com.sanguinaire.compat.skarrier.SkarrierCompat.DRAG_RANGE));
-        LivingEntity target = findLookTarget(player, start, end);
-        if (target == null) {
-            return;
-        }
-        startCooldown(player, COOLDOWN_DRAGGER_WEB, DRAGGER_WEB_COOLDOWN_TICKS);
-        com.sanguinaire.compat.skarrier.SkarrierCompat.startDrag(player, target);
-        ModNetwork.playAbilityAnimation(player, ANIMATION_DRAGGER_WEB, com.sanguinaire.compat.skarrier.SkarrierCompat.DRAG_TICKS);
-    }
-
-    /** Wrought (Skarrier Mobs): raises its shield; once it is up, every blow is turned aside for a few seconds. */
-    private static void wroughtShield(ServerPlayer player) {
-        if (!checkCooldown(player, COOLDOWN_WROUGHT_SHIELD)) {
-            return;
-        }
-        startCooldown(player, COOLDOWN_WROUGHT_SHIELD, WROUGHT_SHIELD_COOLDOWN_TICKS);
-        com.sanguinaire.compat.skarrier.SkarrierCompat.startShield(player);
-        ModNetwork.playAbilityAnimation(player, ANIMATION_WROUGHT_SHIELD, com.sanguinaire.compat.skarrier.SkarrierCompat.SHIELD_TOTAL_TICKS);
-    }
-
-    /** Voidrake (Skarrier Mobs): spits one of its void blasts where the player is looking. */
-    private static void voidrakeShot(ServerPlayer player) {
-        if (!checkCooldown(player, COOLDOWN_VOIDRAKE_SHOT)) {
-            return;
-        }
-        startCooldown(player, COOLDOWN_VOIDRAKE_SHOT, VOIDRAKE_SHOT_COOLDOWN_TICKS);
-        com.sanguinaire.compat.skarrier.SkarrierCompat.startShot(player);
-        ModNetwork.playAbilityAnimation(player, ANIMATION_VOIDRAKE_SHOT, com.sanguinaire.compat.skarrier.SkarrierCompat.SHOT_ANIMATION_TICKS);
-    }
-
-    /** Viruleon (Skarrier Mobs): drives its stinger forward and holds whatever it skewers, stunned. */
-    private static void viruleonSting(ServerPlayer player) {
-        if (!checkCooldown(player, COOLDOWN_VIRULEON_STING)) {
-            return;
-        }
-        startCooldown(player, COOLDOWN_VIRULEON_STING, VIRULEON_STING_COOLDOWN_TICKS);
-        com.sanguinaire.compat.skarrier.SkarrierCompat.startSting(player);
-        ModNetwork.playAbilityAnimation(player, ANIMATION_VIRULEON_STING, com.sanguinaire.compat.skarrier.SkarrierCompat.STING_ANIMATION_TICKS);
-    }
-
-    /** Hellamander (Skarrier Mobs): after a wind-up, a stream of flame where the player looks. */
-    private static void hellamanderBreath(ServerPlayer player) {
-        if (!checkCooldown(player, COOLDOWN_HELLAMANDER_BREATH)) {
-            return;
-        }
-        startCooldown(player, COOLDOWN_HELLAMANDER_BREATH, HELLAMANDER_BREATH_COOLDOWN_TICKS);
-        com.sanguinaire.compat.skarrier.SkarrierCompat.startBreath(player);
-        ModNetwork.playAbilityAnimation(player, ANIMATION_HELLAMANDER_BREATH, com.sanguinaire.compat.skarrier.SkarrierCompat.BREATH_ANIMATION_TICKS);
-    }
+    // Skarrier Mobs compatibility (Dragger, Wrought, Voidrake, Viruleon, Hellamander abilities) was removed in the
+    // NeoForge 1.21.1 port: that mod has no 1.21.1 version.
 
     // ---- Targeting -------------------------------------------------------------------------------------------
 

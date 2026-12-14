@@ -2,6 +2,8 @@ package com.sanguinaire.block;
 
 import com.sanguinaire.blockentity.ResearchStationBlockEntity;
 import com.sanguinaire.registry.ModBlockEntities;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -16,6 +18,8 @@ import org.jetbrains.annotations.Nullable;
 public class ResearchStationBlock extends MachineBlock {
     /** Whether a Research Journal sits in the journal slot; the model only shows the journal when it does. */
     public static final BooleanProperty HAS_JOURNAL = BooleanProperty.create("has_journal");
+
+    public static final MapCodec<ResearchStationBlock> CODEC = simpleCodec(ResearchStationBlock::new);
 
     public ResearchStationBlock(Properties properties) {
         super(properties);
@@ -39,5 +43,10 @@ public class ResearchStationBlock extends MachineBlock {
         return level.isClientSide()
                 ? createTickerHelper(type, ModBlockEntities.RESEARCH_STATION.get(), ResearchStationBlockEntity::clientTick)
                 : createTickerHelper(type, ModBlockEntities.RESEARCH_STATION.get(), ResearchStationBlockEntity::serverTick);
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return CODEC;
     }
 }

@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** Sanguine Alembic: blood and potion side by side on top, progress flowing down to the result slot. */
 public class SanguineAlembicMenu extends MachineMenu {
@@ -17,7 +17,7 @@ public class SanguineAlembicMenu extends MachineMenu {
     public static final int RESULT_X = 80;
     public static final int RESULT_Y = 60;
 
-    /** Client constructor: the block position is written by {@code NetworkHooks.openScreen}. */
+    /** Client constructor: the block position is written by {@code Player#openMenu}. */
     public SanguineAlembicMenu(int containerId, Inventory playerInventory, FriendlyByteBuf buffer) {
         this(containerId, playerInventory,
                 (SanguineAlembicBlockEntity) playerInventory.player.level().getBlockEntity(buffer.readBlockPos()),

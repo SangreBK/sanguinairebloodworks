@@ -12,11 +12,11 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.sound.PlaySoundEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -29,7 +29,7 @@ import java.util.Set;
  * transformed player's sound for the mob's. Idle (ambient) sounds are played by the server in
  * {@link TransformationManager}.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class TransformationSounds {
     private static final Set<ResourceLocation> PLAYER_HURT_SOUNDS = Set.of(
             SoundEvents.PLAYER_HURT.getLocation(),

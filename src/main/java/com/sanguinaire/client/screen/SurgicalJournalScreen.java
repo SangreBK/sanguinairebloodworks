@@ -1,5 +1,6 @@
 package com.sanguinaire.client.screen;
 
+import net.neoforged.neoforge.registries.DeferredItem;
 import net.minecraft.client.resources.language.I18n;
 
 import com.sanguinaire.Sanguinaire;
@@ -30,9 +31,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -127,8 +129,6 @@ public class SurgicalJournalScreen extends Screen {
         EQUIPMENT("category.equipment"),
         ENHANCING("category.enhancing"),
         TRANSFORMATIONS("category.transformations"),
-        /** Only listed while Skarrier Mobs is installed: transformation serums from its creatures. */
-        SKARRIER("category.skarrier"),
         BLOOD_TYPES("category.blood_types"),
         /** Only listed once the reader is hunted by Conscripts. */
         HUNT("category.hunt");
@@ -202,13 +202,10 @@ public class SurgicalJournalScreen extends Screen {
             }
         }
         List<Entry> transformations = new ArrayList<>();
-        List<Entry> skarrier = new ArrayList<>();
         if (player != null) {
             for (MutationType type : ResearchManager.getDiscovered(player)) {
                 Entry entry = new Entry("mutation:" + type.getId(), type.getDisplayName(), lines -> buildMutationEntry(lines, player, type));
-                if (com.sanguinaire.compat.CompatMods.SKARRIER_MOBS.equals(type.getCompatMod())) {
-                    skarrier.add(entry);
-                } else if (type.getCompatMod() == null) {
+                if (type.getCompatMod() == null) {
                     transformations.add(entry);
                 }
             }
@@ -232,10 +229,6 @@ public class SurgicalJournalScreen extends Screen {
         bloodTypes.sort(alphabetical);
         categories.put(Category.ENHANCING, enhancing);
         categories.put(Category.TRANSFORMATIONS, transformations);
-        if (com.sanguinaire.compat.CompatMods.isLoaded(com.sanguinaire.compat.CompatMods.SKARRIER_MOBS)) {
-            skarrier.sort(alphabetical);
-            categories.put(Category.SKARRIER, skarrier);
-        }
         categories.put(Category.BLOOD_TYPES, bloodTypes);
         if (player != null && ResearchManager.isNoteUnlocked(player, ConscriptHunts.HUNT_JOURNAL_NOTE)) {
             List<Entry> hunt = new ArrayList<>();
@@ -293,7 +286,7 @@ public class SurgicalJournalScreen extends Screen {
         if (minecraft.level == null) {
             return null;
         }
-        return minecraft.level.getRecipeManager().byKey(id).orElse(null);
+        return minecraft.level.getRecipeManager().byKey(id).<Recipe<?>>map(RecipeHolder::value).orElse(null);
     }
 
     /** Lays out the index from the entries and which categories are open. */
@@ -499,7 +492,7 @@ public class SurgicalJournalScreen extends Screen {
         addHeading(lines, "formula");
         List<ItemStack> icons = new ArrayList<>(3);
         int known = 0;
-        for (RegistryObject<Item> ingredient : type.getIngredients()) {
+        for (DeferredItem<Item> ingredient : type.getIngredients()) {
             if (ResearchManager.isIngredientKnown(player, type, ingredient.get())) {
                 icons.add(new ItemStack(ingredient.get()));
                 known++;
@@ -532,14 +525,23 @@ public class SurgicalJournalScreen extends Screen {
 
     // ---- Rendering ---------------------------------------------------------------------------------------------
 
+    /**
+     * Since 1.20.2 Screen#render draws the background itself (and 1.21 crashes if the blur runs twice a frame), so
+     * the book and its pages are drawn here, between the dimmed world and the widgets.
+     */
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(graphics, mouseX, mouseY, partialTick);
         graphics.blit(TEXTURE, bookLeft, bookTop, 0.0F, 0.0F, BOOK_WIDTH, BOOK_HEIGHT, TEXTURE_WIDTH, TEXTURE_HEIGHT);
         hoveredStack = null;
         renderIndex(graphics, mouseX, mouseY);
         renderContent(graphics, mouseX, mouseY);
         renderScrollbar(graphics);
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Screen#render draws the background (see renderBackground above) and then the widgets.
         super.render(graphics, mouseX, mouseY, partialTick);
         if (hoveredStack != null) {
             graphics.renderTooltip(font, hoveredStack, mouseX, mouseY);
@@ -777,8 +779,8 @@ public class SurgicalJournalScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        int step = (int) (-delta * font.lineHeight * 2);
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int step = (int) (-scrollY * font.lineHeight * 2);
         if (mouseX < bookLeft + BOOK_WIDTH / 2.0D) {
             indexScroll = Mth.clamp(indexScroll + step, 0, maxIndexScroll());
         } else {

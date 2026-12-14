@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 /** Research Station: ingredient slot on top, Research Journal slot below, progress flowing down between them. */
 public class ResearchStationMenu extends MachineMenu {
@@ -18,7 +18,7 @@ public class ResearchStationMenu extends MachineMenu {
 
     private final ResearchStationBlockEntity station;
 
-    /** Client constructor: the block position is written by {@code NetworkHooks.openScreen}. */
+    /** Client constructor: the block position is written by {@code Player#openMenu}. */
     public ResearchStationMenu(int containerId, Inventory playerInventory, FriendlyByteBuf buffer) {
         this(containerId, playerInventory,
                 (ResearchStationBlockEntity) playerInventory.player.level().getBlockEntity(buffer.readBlockPos()),

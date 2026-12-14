@@ -10,11 +10,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -25,7 +25,7 @@ import java.lang.reflect.Modifier;
  * per-creature amount and moved back by a per-creature distance, with the same wall clipping vanilla uses.
  * Works for both the rear and the front view (the camera's look vector is already reversed for the front view).
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class TransformationCameraClient {
     private static final double VANILLA_DISTANCE = 4.0D;
     /** Camera.setPosition(Vec3) is protected; it is the class's only void method taking a single Vec3. */

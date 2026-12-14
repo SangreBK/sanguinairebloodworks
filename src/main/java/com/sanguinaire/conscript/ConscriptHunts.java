@@ -44,14 +44,15 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.AdvancementEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -78,7 +79,7 @@ import java.util.Set;
  * </ul>
  * Hunt state lives in the player's persisted NBT (survives death), under {@value #TAG}.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class ConscriptHunts {
     public static final String CRIMES_AGAINST_NATURE = "crimes_against_nature";
     /** Journal note id (stored with the Torn Page notes) that unlocks "The Hunt" category. */
@@ -216,7 +217,7 @@ public final class ConscriptHunts {
     // ---- Becoming hunted -----------------------------------------------------------------------------------------
 
     private static boolean isDone(ServerPlayer player, String path) {
-        var advancement = player.server.getAdvancements().getAdvancement(Sanguinaire.id(path));
+        var advancement = player.server.getAdvancements().get(Sanguinaire.id(path));
         return advancement != null && player.getAdvancements().getOrStartProgress(advancement).isDone();
     }
 
@@ -237,7 +238,7 @@ public final class ConscriptHunts {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        var id = event.getAdvancement().getId();
+        var id = event.getAdvancement().id();
         if (id.getNamespace().equals(Sanguinaire.MOD_ID)
                 && (id.getPath().equals(ModAdvancements.FIRST_TRANSFORMATION) || id.getPath().startsWith("torn_page/"))) {
             markHunted(player);
@@ -332,8 +333,8 @@ public final class ConscriptHunts {
     }
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || player.tickCount % 20 != 0
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 0
                 || !isHunted(player)) {
             return;
         }
@@ -428,7 +429,7 @@ public final class ConscriptHunts {
             return null;
         }
         conscript.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
-        conscript.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), spawnType, null, null);
+        conscript.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), spawnType, null);
         return conscript;
     }
 
@@ -467,10 +468,7 @@ public final class ConscriptHunts {
     // ---- Caravans ------------------------------------------------------------------------------------------------
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onServerTick(ServerTickEvent.Post event) {
         processRaidQueue();
         ServerLevel overworld = event.getServer().overworld();
         if (caravanTimer < 0) {
@@ -521,7 +519,7 @@ public final class ConscriptHunts {
                 conscript.findPatrolTarget();
             }
             conscript.moveTo(at.getX() + 0.5D, at.getY(), at.getZ() + 0.5D, random.nextFloat() * 360.0F, 0.0F);
-            conscript.finalizeSpawn(level, level.getCurrentDifficultyAt(at), MobSpawnType.PATROL, null, null);
+            conscript.finalizeSpawn(level, level.getCurrentDifficultyAt(at), MobSpawnType.PATROL, null);
             level.addFreshEntityWithPassengers(conscript);
         }
         for (int i = 0; i < 2; i++) {
@@ -536,23 +534,24 @@ public final class ConscriptHunts {
             return;
         }
         donkey.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, level.random.nextFloat() * 360.0F, 0.0F);
-        donkey.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null, null);
+        donkey.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null);
         // Give it a chest full of supplies (done through its save data so the chest inventory is built properly).
         CompoundTag tag = donkey.saveWithoutId(new CompoundTag());
         tag.putBoolean("ChestedHorse", true);
         ListTag items = new ListTag();
-        LootTable table = level.getServer().getLootData().getLootTable(Sanguinaire.id("chests/conscript_caravan"));
+        LootTable table = level.getServer().reloadableRegistries().getLootTable(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Sanguinaire.id("chests/conscript_caravan")));
         ObjectArrayList<ItemStack> loot = table.getRandomItems(new LootParams.Builder(level)
                 .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos)).create(LootContextParamSets.CHEST));
         List<Integer> slots = new ArrayList<>();
-        for (int slot = 2; slot < 17; slot++) {
+        // 1.20.5+: chest slots are saved as 0-14 (the horse armor slot left the inventory).
+        for (int slot = 0; slot < 15; slot++) {
             slots.add(slot);
         }
         java.util.Collections.shuffle(slots, new java.util.Random(level.random.nextLong()));
         for (int i = 0; i < loot.size() && i < slots.size(); i++) {
-            CompoundTag item = loot.get(i).save(new CompoundTag());
+            CompoundTag item = new CompoundTag();
             item.putByte("Slot", slots.get(i).byteValue());
-            items.add(item);
+            items.add(loot.get(i).save(level.registryAccess(), item));
         }
         tag.put("Items", items);
         donkey.load(tag);
@@ -593,17 +592,26 @@ public final class ConscriptHunts {
         }
     }
 
+    /** Marks the bolts a Conscript fires, so they can pass through other Conscripts and hit for a flat amount. */
+    @SubscribeEvent
+    public static void onEntityJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (!event.loadedFromDisk() && event.getEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow
+                && arrow.getOwner() instanceof ConscriptEntity) {
+            arrow.getPersistentData().putBoolean(ConscriptEntity.BOLT_TAG, true);
+        }
+    }
+
     /** Conscript bolts fly straight through other Conscripts without touching them. */
     @SubscribeEvent
-    public static void onProjectileImpact(net.minecraftforge.event.entity.ProjectileImpactEvent event) {
+    public static void onProjectileImpact(net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) {
         if (event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit && hit.getEntity() instanceof ConscriptEntity
                 && event.getProjectile().getPersistentData().getBoolean(ConscriptEntity.BOLT_TAG)) {
-            event.setImpactResult(net.minecraftforge.event.entity.ProjectileImpactEvent.ImpactResult.SKIP_ENTITY); // keeps flying
+            event.setCanceled(true); // keeps flying
         }
     }
 
     @SubscribeEvent
-    public static void onHurt(LivingHurtEvent event) {
+    public static void onHurt(LivingIncomingDamageEvent event) {
         // Conscript crossbow bolts always hit for a flat amount.
         if (event.getSource().getDirectEntity() != null
                 && event.getSource().getDirectEntity().getPersistentData().getBoolean(ConscriptEntity.BOLT_TAG)) {

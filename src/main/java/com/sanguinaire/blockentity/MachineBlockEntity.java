@@ -13,12 +13,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
-import net.minecraftforge.items.ItemStackHandler;
+import net.minecraft.core.HolderLookup;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import com.sanguinaire.registry.ModBlockEntities;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,7 +41,6 @@ public abstract class MachineBlockEntity extends BlockEntity implements MenuProv
     protected final ItemStackHandler inventory;
     private final int slotCount;
     private final IItemHandler automationView;
-    private LazyOptional<IItemHandler> inventoryCapability = LazyOptional.empty();
 
     protected MachineBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int slots) {
         super(type, pos, state);
@@ -79,11 +79,7 @@ public abstract class MachineBlockEntity extends BlockEntity implements MenuProv
         if (level == null || level.isClientSide() || stack.isEmpty()) {
             return false;
         }
-        BlockEntity below = level.getBlockEntity(getBlockPos().below());
-        if (below == null) {
-            return false;
-        }
-        IItemHandler target = below.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
+        IItemHandler target = level.getCapability(Capabilities.ItemHandler.BLOCK, getBlockPos().below(), Direction.UP);
         if (target == null) {
             return false;
         }
@@ -139,24 +135,19 @@ public abstract class MachineBlockEntity extends BlockEntity implements MenuProv
 
     protected abstract void clearProcessing();
 
-    @Override
-    public void onLoad() {
-        super.onLoad();
-        inventoryCapability = LazyOptional.of(() -> automationView);
+    /** The restricted inventory view hoppers and pipes see, on every side. */
+    public IItemHandler getAutomationView() {
+        return automationView;
     }
 
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        inventoryCapability.invalidate();
-    }
-
-    @Override
-    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.ITEM_HANDLER) {
-            return inventoryCapability.cast();
-        }
-        return super.getCapability(cap, side);
+    /** Exposes every machine's automation view as an item handler. Mod event bus. */
+    public static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.RESEARCH_STATION.get(),
+                (machine, side) -> machine.getAutomationView());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.SERUM_SYNTHESIZER.get(),
+                (machine, side) -> machine.getAutomationView());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.SANGUINE_ALEMBIC.get(),
+                (machine, side) -> machine.getAutomationView());
     }
 
     /** Item-handler view exposed to automation. */
@@ -199,16 +190,16 @@ public abstract class MachineBlockEntity extends BlockEntity implements MenuProv
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        tag.put(TAG_INVENTORY, inventory.serializeNBT());
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.put(TAG_INVENTORY, inventory.serializeNBT(registries));
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (tag.contains(TAG_INVENTORY)) {
-            inventory.deserializeNBT(tag.getCompound(TAG_INVENTORY));
+            inventory.deserializeNBT(registries, tag.getCompound(TAG_INVENTORY));
             if (inventory.getSlots() != slotCount) {
                 // Saved by an older version with a different slot count (e.g. before the Synthesizer's blood slot):
                 // the handler takes the saved size, so restore the current size and keep what fits.

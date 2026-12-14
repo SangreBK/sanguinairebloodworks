@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
-/** Client-only packet handling. Only ever referenced from inside {@code DistExecutor} lambdas. */
+/** Client-only packet handling. Only ever referenced from inside a client-side check lambdas. */
 public final class ClientPacketHandler {
     private ClientPacketHandler() {
     }

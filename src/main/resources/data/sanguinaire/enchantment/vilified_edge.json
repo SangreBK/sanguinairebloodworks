@@ -1,0 +1,21 @@
+{
+  "description": {
+    "translate": "enchantment.sanguinaire.vilified_edge"
+  },
+  "supported_items": "#sanguinaire:enchantable/vile_cane",
+  "primary_items": "#sanguinaire:enchantable/vile_cane",
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 15,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 50,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "mainhand"
+  ]
+}

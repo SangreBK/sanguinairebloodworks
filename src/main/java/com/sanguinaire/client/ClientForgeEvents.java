@@ -6,9 +6,9 @@ import com.sanguinaire.network.ModNetwork;
 
 import com.sanguinaire.mutation.MutationType;
 
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
-import net.minecraftforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 
 import net.minecraft.client.KeyMapping;
 
@@ -29,15 +29,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -45,13 +44,16 @@ import java.lang.reflect.Field;
 import java.util.Optional;
 
 /** Client-only Forge-bus handlers: transformation camera rules and the Weakened Hearts HUD. */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class ClientForgeEvents {
     private static final ResourceLocation WEAKENED_HEARTS = Sanguinaire.id("textures/gui/weakened_hearts.png");
     private static final int HEART_SIZE = 9;
     private static final int TEXTURE_WIDTH = 64;
     private static final int TEXTURE_HEIGHT = 16;
-    private static final ResourceLocation VANILLA_ICONS = new ResourceLocation("textures/gui/icons.png");
+    /** Vanilla heart sprites (icons.png was split into GUI sprites in 1.20.2). */
+    private static final ResourceLocation HEART_CONTAINER = ResourceLocation.withDefaultNamespace("hud/heart/container");
+    private static final ResourceLocation HEART_FULL = ResourceLocation.withDefaultNamespace("hud/heart/full");
+    private static final ResourceLocation HEART_HALF = ResourceLocation.withDefaultNamespace("hud/heart/half");
     /** Above this max health (two full rows of hearts) the compact health bar is used. */
     private static final float COMPACT_HEALTH_THRESHOLD = 40.0F;
     private static final int CONTAINER_U = 0;
@@ -61,17 +63,17 @@ public final class ClientForgeEvents {
     /** Width of the left half of a heart sprite; the right half is the remaining 4 pixels. */
     private static final int LEFT_HALF_WIDTH = 5;
 
-    /** {@link ForgeGui#leftHeight} just before the vanilla health bar is drawn, i.e. the health bar's anchor. */
+    /** {@link Gui#leftHeight} just before the vanilla health bar is drawn, i.e. the health bar's anchor. */
     private static int healthLeftHeight = -1;
     /** Whether vanilla's damage blink is in its "on" phase this frame (computed before vanilla updates it). */
     private static boolean healthBlink;
     /** Gui#tickCount captured before the health bar renders. */
     private static int guiTickCount;
 
-    /* Private Gui fields read to keep the overlay in lock-step with vanilla's heart animation (SRG names). */
-    private static final Field GUI_TICK_COUNT = findGuiField("f_92989_");
-    private static final Field GUI_DISPLAY_HEALTH = findGuiField("f_92974_");
-    private static final Field GUI_HEALTH_BLINK_TIME = findGuiField("f_92976_");
+    /* Private Gui fields read to keep the overlay in lock-step with vanilla's heart animation (NeoForge runs on Mojang names). */
+    private static final Field GUI_TICK_COUNT = findGuiField("tickCount");
+    private static final Field GUI_DISPLAY_HEALTH = findGuiField("displayHealth");
+    private static final Field GUI_HEALTH_BLINK_TIME = findGuiField("healthBlinkTime");
 
     private ClientForgeEvents() {
     }
@@ -85,13 +87,13 @@ public final class ClientForgeEvents {
      * {@link #onScroll}).
      */
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    public static void onClientTickStart(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || !TransformationManager.isTransformed(player)) {
             return;
         }
-        if (event.phase == TickEvent.Phase.START) {
+        {
             if (!ClientSettings.areTransformationItemsAllowed() && minecraft.screen == null) {
                 for (KeyMapping key : minecraft.options.keyHotbarSlots) {
                     while (key.consumeClick()) {
@@ -102,6 +104,14 @@ public final class ClientForgeEvents {
                     // swallowed
                 }
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player == null || !TransformationManager.isTransformed(player)) {
             return;
         }
         if (!ClientSettings.isFirstPersonAllowed() && minecraft.options.getCameraType().isFirstPerson()) {
@@ -154,21 +164,21 @@ public final class ClientForgeEvents {
     }
 
     @SubscribeEvent
-    public static void onRenderOverlayPre(RenderGuiOverlayEvent.Pre event) {
-        if (event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()) && !ClientSettings.areTransformationItemsAllowed()
+    public static void onRenderOverlayPre(RenderGuiLayerEvent.Pre event) {
+        if (event.getName().equals(VanillaGuiLayers.HOTBAR) && !ClientSettings.areTransformationItemsAllowed()
                 && Minecraft.getInstance().player != null && TransformationManager.isTransformed(Minecraft.getInstance().player)) {
             event.setCanceled(true); // no hotbar while transformed: the hands can't hold anything anyway
             return;
         }
-        if (event.getOverlay().id().equals(VanillaGuiOverlay.PLAYER_HEALTH.id())
-                && Minecraft.getInstance().gui instanceof ForgeGui gui) {
+        if (event.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) {
+            Gui gui = Minecraft.getInstance().gui;
             if (renderCompactHealth(event, gui)) {
                 event.setCanceled(true);
                 healthLeftHeight = -1;
                 return;
             }
             healthLeftHeight = gui.leftHeight;
-            // Same formula and timing as ForgeGui#renderHealth, which reads these before updating them.
+            // Same formula and timing as Gui#renderHearts, which reads these before updating them.
             guiTickCount = (int) readLong(GUI_TICK_COUNT, gui);
             long blinkTime = readLong(GUI_HEALTH_BLINK_TIME, gui);
             healthBlink = blinkTime > guiTickCount && (blinkTime - guiTickCount) / 3L % 2L == 1L;
@@ -177,8 +187,8 @@ public final class ClientForgeEvents {
 
     /** Draws pale-purple Weakened Hearts over the top of the vanilla health bar. Hidden while transformed. */
     @SubscribeEvent
-    public static void onRenderOverlayPost(RenderGuiOverlayEvent.Post event) {
-        if (!event.getOverlay().id().equals(VanillaGuiOverlay.PLAYER_HEALTH.id()) || healthLeftHeight < 0) {
+    public static void onRenderOverlayPost(RenderGuiLayerEvent.Post event) {
+        if (!event.getName().equals(VanillaGuiLayers.PLAYER_HEALTH) || healthLeftHeight < 0) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -191,7 +201,7 @@ public final class ClientForgeEvents {
             return;
         }
         renderWeakenedHearts(event.getGuiGraphics(), player, optional.get(),
-                event.getWindow().getGuiScaledWidth(), event.getWindow().getGuiScaledHeight());
+                event.getGuiGraphics().guiWidth(), event.getGuiGraphics().guiHeight());
     }
 
     /**
@@ -201,7 +211,7 @@ public final class ClientForgeEvents {
      *
      * @return true if the compact bar was drawn (the vanilla bar must then be skipped)
      */
-    private static boolean renderCompactHealth(RenderGuiOverlayEvent.Pre event, ForgeGui gui) {
+    private static boolean renderCompactHealth(RenderGuiLayerEvent.Pre event, Gui gui) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.options.hideGui || minecraft.gameMode == null || !minecraft.gameMode.canHurtPlayer()
@@ -209,19 +219,19 @@ public final class ClientForgeEvents {
             return false;
         }
         GuiGraphics graphics = event.getGuiGraphics();
-        int left = event.getWindow().getGuiScaledWidth() / 2 - 91;
-        int top = event.getWindow().getGuiScaledHeight() - gui.leftHeight;
+        int left = graphics.guiWidth() / 2 - 91;
+        int top = graphics.guiHeight() - gui.leftHeight;
         float max = player.getMaxHealth();
         float health = Mth.clamp(player.getHealth(), 0.0F, max);
         int halves = health <= 0.0F ? 0 : Math.max(1, Mth.ceil(health / max * 20.0F));
         for (int heart = 0; heart < 10; heart++) {
             int x = left + heart * 8;
-            graphics.blit(VANILLA_ICONS, x, top, 16, 0, HEART_SIZE, HEART_SIZE);
+            graphics.blitSprite(HEART_CONTAINER, x, top, HEART_SIZE, HEART_SIZE);
             int filled = halves - heart * 2;
             if (filled >= 2) {
-                graphics.blit(VANILLA_ICONS, x, top, 52, 0, HEART_SIZE, HEART_SIZE);
+                graphics.blitSprite(HEART_FULL, x, top, HEART_SIZE, HEART_SIZE);
             } else if (filled == 1) {
-                graphics.blit(VANILLA_ICONS, x, top, 61, 0, HEART_SIZE, HEART_SIZE);
+                graphics.blitSprite(HEART_HALF, x, top, HEART_SIZE, HEART_SIZE);
             }
         }
         Font font = minecraft.font;
@@ -253,7 +263,7 @@ public final class ClientForgeEvents {
         int top = height - healthLeftHeight;
         int regen = player.hasEffect(MobEffects.REGENERATION) ? guiTickCount % Mth.ceil(healthMax + 5.0F) : -1;
         boolean shake = health + absorption <= 4;
-        // Same seed expression as ForgeGui, including its int overflow.
+        // Same seed expression as vanilla Gui, including its int overflow.
         RandomSource random = RandomSource.create((long) (guiTickCount * 312871));
 
         int maxPoints = Mth.ceil(maxHealth);

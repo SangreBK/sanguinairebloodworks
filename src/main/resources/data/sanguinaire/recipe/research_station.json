@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "show_notification": false,
+  "pattern": [
+    " L=",
+    "#C#",
+    "###"
+  ],
+  "key": {
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "=": {
+      "item": "minecraft:copper_ingot"
+    },
+    "#": {
+      "tag": "minecraft:planks"
+    },
+    "C": {
+      "item": "minecraft:bookshelf"
+    }
+  },
+  "result": {
+    "id": "sanguinaire:research_station"
+  }
+}

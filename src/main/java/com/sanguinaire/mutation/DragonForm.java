@@ -10,14 +10,14 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.eventbus.api.Event;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.bus.api.Event;
 
 import java.util.List;
 
@@ -35,7 +35,7 @@ import java.util.List;
  *     full-size model land.</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class DragonForm {
     /** Vanilla EnderDragon#checkCrystals searches a box inflated by 32 blocks. */
     public static final double CRYSTAL_RANGE = 32.0D;
@@ -98,15 +98,15 @@ public final class DragonForm {
 
     /** The dragon's own arrows, fireballs and other projectiles pass through its body hitbox. */
     @SubscribeEvent
-    public static void onProjectileImpact(net.minecraftforge.event.entity.ProjectileImpactEvent event) {
+    public static void onProjectileImpact(net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) {
         if (event.getRayTraceResult() instanceof net.minecraft.world.phys.EntityHitResult hit && hit.getEntity() instanceof DragonHitbox hitbox
                 && hitbox.getOwner() != null && event.getProjectile().getOwner() == hitbox.getOwner()) {
-            event.setImpactResult(net.minecraftforge.event.entity.ProjectileImpactEvent.ImpactResult.SKIP_ENTITY);
+            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
-    public static void onLogout(net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLogout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
         DragonHitbox hitbox = HITBOXES.remove(event.getEntity().getUUID());
         if (hitbox != null) {
             hitbox.discard();
@@ -141,16 +141,16 @@ public final class DragonForm {
     /** The dragon's eyes cannot be clouded: Blindness and Darkness never take hold. */
     @SubscribeEvent
     public static void onEffectApplicable(MobEffectEvent.Applicable event) {
-        MobEffect effect = event.getEffectInstance().getEffect();
-        if ((effect == MobEffects.BLINDNESS || effect == MobEffects.DARKNESS) && event.getEntity() instanceof Player player
+        MobEffect effect = event.getEffectInstance().getEffect().value();
+        if ((effect == MobEffects.BLINDNESS.value() || effect == MobEffects.DARKNESS.value()) && event.getEntity() instanceof Player player
                 && TransformationManager.getActive(player) == MutationType.ENDER_DRAGON) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
 
     /** The dragon is not harmed by its own lingering breath (or anything else it caused itself). */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onAttacked(LivingAttackEvent event) {
+    public static void onAttacked(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof Player player && event.getSource().getEntity() == player
                 && TransformationManager.getActive(player) == MutationType.ENDER_DRAGON) {
             event.setCanceled(true);

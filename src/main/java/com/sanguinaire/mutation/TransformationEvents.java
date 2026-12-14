@@ -6,11 +6,11 @@ import com.sanguinaire.network.ModNetwork;
 
 import com.sanguinaire.player.PlayerMutationProvider;
 
-import net.minecraftforge.event.entity.EntityStruckByLightningEvent;
+import net.neoforged.neoforge.event.entity.EntityStruckByLightningEvent;
 
-import net.minecraftforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
 
-import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
 import net.minecraft.sounds.SoundSource;
 
@@ -18,7 +18,7 @@ import net.minecraft.sounds.SoundEvents;
 
 import net.minecraft.network.chat.Component;
 
-import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
+import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 
 import com.sanguinaire.Sanguinaire;
 import net.minecraft.core.particles.ParticleTypes;
@@ -45,34 +45,33 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.MerchantOffer;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.VanillaGameEvent;
-import net.minecraftforge.event.entity.EntityEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.EnderManAngerEvent;
-import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.living.LivingFallEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.MobEffectEvent;
-import net.minecraftforge.event.entity.living.ShieldBlockEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.VanillaGameEvent;
+import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.EnderManAngerEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 /** Forge-bus hooks for transformation ticking, death handling and event-driven passive traits. */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class TransformationEvents {
     /** Enderman form: dodges projectiles by blinking up to this many blocks away. */
     private static final double ENDERMAN_DODGE_RADIUS = 4.0D;
@@ -82,7 +81,7 @@ public final class TransformationEvents {
      * {@value #ENDERMAN_DODGE_RADIUS} blocks instead (the hit is cancelled even if no spot is found).
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onEndermanDodge(LivingAttackEvent event) {
+    public static void onEndermanDodge(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || TransformationManager.getActive(player) != MutationType.ENDERMAN
                 || !event.getSource().is(DamageTypeTags.IS_PROJECTILE)) {
             return;
@@ -109,7 +108,7 @@ public final class TransformationEvents {
 
     /** Zombie/Husk/Drowned form: the called horde joins in on whatever the player hits. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onHordeCallerAttacks(LivingHurtEvent event) {
+    public static void onHordeCallerAttacks(LivingIncomingDamageEvent event) {
         if (event.isCanceled() || !(event.getSource().getEntity() instanceof ServerPlayer player)) {
             return;
         }
@@ -141,8 +140,8 @@ public final class TransformationEvents {
     // ---- Lifecycle -----------------------------------------------------------------------------------------------
 
     @SubscribeEvent
-    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.side == LogicalSide.SERVER && event.player instanceof ServerPlayer player) {
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!event.getEntity().level().isClientSide() && event.getEntity() instanceof ServerPlayer player) {
             TransformationManager.tickPhysicalBoost(player);
             TransformationManager.tick(player);
         }
@@ -155,12 +154,12 @@ public final class TransformationEvents {
      * Damage that bypasses invulnerability (the void, /kill) still kills.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onLethalDamage(LivingDamageEvent event) {
+    public static void onLethalDamage(LivingDamageEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !TransformationManager.isTransformed(player)
-                || event.getAmount() < player.getHealth() || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+                || event.getNewDamage() < player.getHealth() || event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return;
         }
-        event.setCanceled(true);
+        event.setNewDamage(0.0F);
         player.setHealth(DETRANSFORM_HEALTH); // alive while the transformation ends, so its aftermath applies
         TransformationManager.end(player);
         player.setHealth(DETRANSFORM_HEALTH);
@@ -191,7 +190,7 @@ public final class TransformationEvents {
                 || !TransformationManager.hasTrait(killer, MutationTrait.ZOMBIFIES_VILLAGERS)) {
             return;
         }
-        if (!ForgeEventFactory.canLivingConvert(villager, EntityType.ZOMBIE_VILLAGER, timer -> {
+        if (!EventHooks.canLivingConvert(villager, EntityType.ZOMBIE_VILLAGER, timer -> {
         })) {
             return;
         }
@@ -203,15 +202,15 @@ public final class TransformationEvents {
             return;
         }
         zombieVillager.finalizeSpawn(level, level.getCurrentDifficultyAt(zombieVillager.blockPosition()),
-                MobSpawnType.CONVERSION, new Zombie.ZombieGroupData(false, true), null);
+                MobSpawnType.CONVERSION, new Zombie.ZombieGroupData(false, true));
         zombieVillager.setVillagerData(villager.getVillagerData());
         Tag gossips = villagerData.get("Gossips");
         if (gossips != null) {
             zombieVillager.setGossips(gossips);
         }
-        zombieVillager.setTradeOffers(villager.getOffers().createTag());
+        zombieVillager.setTradeOffers(villager.getOffers().copy());
         zombieVillager.setVillagerXp(villager.getVillagerXp());
-        ForgeEventFactory.onLivingConvert(villager, zombieVillager);
+        EventHooks.onLivingConvert(villager, zombieVillager);
         level.levelEvent(null, 1026, villager.blockPosition(), 0);
         // The villager has been replaced; skip its death (and loot), exactly like vanilla zombie conversion.
         event.setCanceled(true);
@@ -221,7 +220,7 @@ public final class TransformationEvents {
 
     @SubscribeEvent
     public static void onChangeTarget(LivingChangeTargetEvent event) {
-        if (event.getEntity() instanceof Mob mob && event.getNewTarget() instanceof Player player
+        if (event.getEntity() instanceof Mob mob && event.getNewAboutToBeSetTarget() instanceof Player player
                 && TransformationManager.ignoresPlayer(mob, player)) {
             event.setCanceled(true);
         }
@@ -250,7 +249,7 @@ public final class TransformationEvents {
     // ---- Damage ----------------------------------------------------------------------------------------------------
 
     @SubscribeEvent
-    public static void onLivingAttack(LivingAttackEvent event) {
+    public static void onLivingAttack(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof Player player) || player.level().isClientSide()) {
             return;
         }
@@ -268,7 +267,7 @@ public final class TransformationEvents {
     }
 
     @SubscribeEvent
-    public static void onLivingHurt(LivingHurtEvent event) {
+    public static void onLivingHurt(LivingIncomingDamageEvent event) {
         LivingEntity target = event.getEntity();
         if (target.level().isClientSide()) {
             return;
@@ -305,15 +304,15 @@ public final class TransformationEvents {
             event.setAmount(event.getAmount() + 1.0F); // Wolf rage: +1 damage per hit
         }
         if (TransformationManager.hasTrait(attacker, MutationTrait.ARMOR_PIERCING) && !source.is(DamageTypeTags.BYPASSES_ARMOR)) {
-            event.setAmount(compensateForArmor(target, event.getAmount()));
+            event.setAmount(compensateForArmor(target, source, event.getAmount()));
         }
     }
 
     /**
-     * LivingHurtEvent fires before armor is applied. To make a hit ignore armor, find the pre-armor amount whose
+     * LivingIncomingDamageEvent fires before armor is applied. To make a hit ignore armor, find the pre-armor amount whose
      * post-armor result equals the intended damage (vanilla's armor formula is monotonic, so bisection works).
      */
-    private static float compensateForArmor(LivingEntity target, float intended) {
+    private static float compensateForArmor(LivingEntity target, DamageSource source, float intended) {
         float armor = target.getArmorValue();
         float toughness = (float) target.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
         if (armor <= 0.0F || intended <= 0.0F) {
@@ -323,7 +322,7 @@ public final class TransformationEvents {
         float high = intended * 10.0F; // armor reduces damage by at most 80%
         for (int i = 0; i < 24; i++) {
             float mid = (low + high) * 0.5F;
-            if (CombatRules.getDamageAfterAbsorb(mid, armor, toughness) < intended) {
+            if (CombatRules.getDamageAfterAbsorb(target, mid, source, armor, toughness) < intended) {
                 low = mid;
             } else {
                 high = mid;
@@ -379,9 +378,9 @@ public final class TransformationEvents {
     }
 
     @SubscribeEvent
-    public static void onShieldBlock(ShieldBlockEvent event) {
+    public static void onShieldBlock(LivingShieldBlockEvent event) {
         Player attacker = meleeAttacker(event.getDamageSource());
-        if (attacker == null || !TransformationManager.hasTrait(attacker, MutationTrait.DISABLES_SHIELDS)) {
+        if (!event.getBlocked() || attacker == null || !TransformationManager.hasTrait(attacker, MutationTrait.DISABLES_SHIELDS)) {
             return;
         }
         LivingEntity blocker = event.getEntity();
@@ -411,7 +410,6 @@ public final class TransformationEvents {
             MutationType type = TransformationManager.getActive(player);
             if (type != null) {
                 event.setNewSize(type.getDimensions());
-                event.setNewEyeHeight(type.getEyeHeight());
             }
         }
     }
@@ -436,20 +434,20 @@ public final class TransformationEvents {
     @SubscribeEvent
     public static void onEffectApplicable(MobEffectEvent.Applicable event) {
         if (event.getEntity() instanceof Player player
-                && event.getEffectInstance().getEffect() == MobEffects.MOVEMENT_SLOWDOWN
+                && event.getEffectInstance().getEffect().value() == MobEffects.MOVEMENT_SLOWDOWN.value()
                 && TransformationManager.hasTrait(player, MutationTrait.SLOWNESS_IMMUNE)) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
         if (event.getEntity() instanceof Player player
-                && event.getEffectInstance().getEffect() == MobEffects.POISON
+                && event.getEffectInstance().getEffect().value() == MobEffects.POISON.value()
                 && TransformationManager.hasTrait(player, MutationTrait.POISON_IMMUNE)) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
         // Wardens (and their shriekers) don't darken one of their own.
         if (event.getEntity() instanceof Player player
-                && event.getEffectInstance().getEffect() == MobEffects.DARKNESS
+                && event.getEffectInstance().getEffect().value() == MobEffects.DARKNESS.value()
                 && TransformationManager.hasTrait(player, MutationTrait.IGNORED_BY_WARDENS)) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
         }
     }
 
@@ -500,7 +498,7 @@ public final class TransformationEvents {
      * counts: melee, abilities, projectiles.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onBetrayal(LivingHurtEvent event) {
+    public static void onBetrayal(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide()
                 && event.getSource().getEntity() instanceof ServerPlayer player
                 && TransformationManager.ignoresPlayer(mob, player)) {
@@ -532,8 +530,8 @@ public final class TransformationEvents {
      * damage. Not listed among its passives.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onAbominationHit(LivingDamageEvent event) {
-        if (event.getAmount() > 0.0F && event.getSource().is(DamageTypes.PLAYER_ATTACK)
+    public static void onAbominationHit(LivingDamageEvent.Pre event) {
+        if (event.getNewDamage() > 0.0F && event.getSource().is(DamageTypes.PLAYER_ATTACK)
                 && event.getSource().getDirectEntity() instanceof ServerPlayer player
                 && TransformationManager.getActive(player) == MutationType.ROTTING_ABOMINATION) {
             event.getEntity().addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ABOMINATION_SLOW_TICKS,
@@ -558,11 +556,11 @@ public final class TransformationEvents {
 
     /** No transformed player can sleep. */
     @SubscribeEvent
-    public static void onSleep(PlayerSleepInBedEvent event) {
+    public static void onSleep(CanPlayerSleepEvent event) {
         Player player = event.getEntity();
         if (TransformationManager.isTransformed(player) || (player instanceof ServerPlayer serverPlayer
                 && TransformationSequence.isPending(serverPlayer))) {
-            event.setResult(Player.BedSleepingProblem.OTHER_PROBLEM);
+            event.setProblem(Player.BedSleepingProblem.OTHER_PROBLEM);
             player.displayClientMessage(Component.translatable("message.sanguinaire.cannot_sleep_transformed"), true);
         }
     }

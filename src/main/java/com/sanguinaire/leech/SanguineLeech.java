@@ -24,7 +24,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -47,7 +47,7 @@ public class SanguineLeech extends Monster {
 
     public SanguineLeech(EntityType<? extends SanguineLeech> type, Level level) {
         super(type, level);
-        this.setPathfindingMalus(BlockPathTypes.WATER, 0.0F);
+        this.setPathfindingMalus(PathType.WATER, 0.0F);
         this.landControl = this.moveControl;
         this.swimControl = new SmoothSwimmingMoveControl(this, 85, 10, WATER_SPEED_MODIFIER, 1.0F, false);
     }
@@ -120,11 +120,6 @@ public class SanguineLeech extends Monster {
             this.heal(BITE_HEAL);
         }
         return hit;
-    }
-
-    @Override
-    public boolean canBreatheUnderwater() {
-        return true;
     }
 
     @Override

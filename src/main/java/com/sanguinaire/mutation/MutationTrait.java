@@ -85,12 +85,8 @@ public enum MutationTrait {
     COBWEB_WALKING,
     /** You swim much faster (Guardian / Elder Guardian speed). */
     SWIFT_SWIMMER,
-    /** Mobs of the same kind as your form leave you alone (e.g. Draggers ignore a Dragger-form player). */
+    /** Mobs of the same kind as your form leave you alone (e.g. Spiders ignore a Spider-form player). */
     IGNORED_BY_OWN_KIND,
-    /** Melee hits envenom creatures that aren't envenomed already (Skarrier Mobs' Venom; Viruleon). */
-    VENOM_ON_HIT,
-    /** Melee hits put Fire Hex on creatures that don't have it (Skarrier Mobs; Hellamander). */
-    FIRE_HEX_ON_HIT,
     /** Creatures touching you are thrown back and take 2 damage (Ender Dragon). */
     DRAGON_REPULSION,
     /** The nearest End Crystal within 32 blocks heals you, as it does the Ender Dragon. */

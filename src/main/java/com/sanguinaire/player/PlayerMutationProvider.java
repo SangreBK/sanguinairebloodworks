@@ -1,58 +1,51 @@
 package com.sanguinaire.player;
 
 import com.sanguinaire.Sanguinaire;
-import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.common.capabilities.CapabilityToken;
-import net.minecraftforge.common.capabilities.ICapabilitySerializable;
-import net.minecraftforge.common.util.LazyOptional;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
-/** Attaches and serializes {@link PlayerMutationData} on players. */
-public class PlayerMutationProvider implements ICapabilitySerializable<CompoundTag> {
-    public static final Capability<PlayerMutationData> CAPABILITY = CapabilityManager.get(new CapabilityToken<>() {
-    });
-    public static final ResourceLocation ID = Sanguinaire.id("mutation_data");
+/**
+ * Stores {@link PlayerMutationData} on players. NeoForge 1.21 replaced capabilities on entities with data
+ * attachments; {@link #get(Player)} keeps the old Optional-returning shape so callers didn't change.
+ * <p>
+ * Attachments survive dimension changes and returning from the End on their own. On death nothing is copied
+ * automatically: {@link PlayerMutationEvents#onClone} copies what should survive (Weakened Hearts).
+ */
+public final class PlayerMutationProvider {
+    public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Sanguinaire.MOD_ID);
 
-    private final PlayerMutationData data = new PlayerMutationData();
-    /**
-     * Never left invalid for good: Minecraft invalidates an entity's capabilities whenever it is removed from a level
-     * (every dimension change and every death) and revives them afterwards. A permanently invalidated optional made
-     * the data unreachable from then on (transformations lost on dimension change, could not transform again,
-     * Weakened Hearts not copied on death), so a fresh one is handed out whenever the old one was invalidated.
-     */
-    private LazyOptional<PlayerMutationData> optional = LazyOptional.of(() -> data);
+    public static final Supplier<AttachmentType<PlayerMutationData>> MUTATION_DATA = ATTACHMENT_TYPES.register("mutation_data",
+            () -> AttachmentType.builder(PlayerMutationData::new)
+                    .serialize(new IAttachmentSerializer<CompoundTag, PlayerMutationData>() {
+                        @Override
+                        public PlayerMutationData read(IAttachmentHolder holder, CompoundTag tag, HolderLookup.Provider provider) {
+                            PlayerMutationData data = new PlayerMutationData();
+                            data.deserialize(tag);
+                            return data;
+                        }
 
+                        @Override
+                        public CompoundTag write(PlayerMutationData attachment, HolderLookup.Provider provider) {
+                            return attachment.serialize();
+                        }
+                    })
+                    .build());
+
+    private PlayerMutationProvider() {
+    }
+
+    /** The player's mutation data. Always present for players (created on first access). */
     public static Optional<PlayerMutationData> get(Player player) {
-        return player.getCapability(CAPABILITY).resolve();
-    }
-
-    @Override
-    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (!optional.isPresent()) {
-            optional = LazyOptional.of(() -> data);
-        }
-        return CAPABILITY.orEmpty(cap, optional);
-    }
-
-    @Override
-    public CompoundTag serializeNBT() {
-        return data.serialize();
-    }
-
-    @Override
-    public void deserializeNBT(CompoundTag tag) {
-        data.deserialize(tag);
-    }
-
-    public void invalidate() {
-        optional.invalidate();
+        return Optional.of(player.getData(MUTATION_DATA));
     }
 }

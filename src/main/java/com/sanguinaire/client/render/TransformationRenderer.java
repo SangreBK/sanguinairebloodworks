@@ -61,15 +61,14 @@ import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderPlayerEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -93,7 +92,7 @@ import java.util.Set;
  * The player's normal model, held items and armor layers are not drawn while transformed. The hitbox matches the
  * creature (see {@link MutationType#getDimensions()}). Guardian lasers being charged are drawn here too, from the player's eyes to the target.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class TransformationRenderer {
     private static final ResourceLocation GOATMAN_TEXTURE = Sanguinaire.id("textures/entity/goatman.png");
     private static final ResourceLocation ABOMINATION_TEXTURE = Sanguinaire.id("textures/entity/rotting_abomination.png");
@@ -109,7 +108,7 @@ public final class TransformationRenderer {
     private static final ResourceLocation FADEHOUND_SEMI = Sanguinaire.id("textures/entity/fadehound_semi.png");
     private static final float FADEHOUND_SEMI_OPACITY = 0.55F;
     private static final ResourceLocation FADEHOUND_GLOWING = Sanguinaire.id("textures/entity/fadehound_glowing.png");
-    private static final ResourceLocation GUARDIAN_BEAM = new ResourceLocation("textures/entity/guardian_beam.png");
+    private static final ResourceLocation GUARDIAN_BEAM = ResourceLocation.parse("textures/entity/guardian_beam.png");
     private static final RenderType BEAM_RENDER_TYPE = RenderType.entityCutoutNoCull(GUARDIAN_BEAM);
 
     private record Puppet(EntityType<?> type, LivingEntity entity) {
@@ -211,37 +210,6 @@ public final class TransformationRenderer {
         }
         if (kind == MutationAbilities.ANIMATION_WOLF_RAGE) {
             WOLF_RAGE_UNTIL.put(playerId, gameTime + durationTicks);
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_DRAGGER_WEB) {
-            Puppet puppet = PUPPETS.get(playerId);
-            if (puppet != null) {
-                setProcedureAnimation(puppet.entity(), "dragging");
-            }
-            PROCEDURE_ANIMATION_UNTIL.put(playerId, gameTime + durationTicks);
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_WROUGHT_SHIELD) {
-            // Shield wind-up, then the shield stance for as long as the shield is up.
-            long raised = gameTime + com.sanguinaire.compat.skarrier.SkarrierCompat.SHIELD_WINDUP_TICKS;
-            addCue(playerId, new KeyframeCue("animationState3", gameTime, raised, 0));
-            addCue(playerId, new KeyframeCue("animationState4", raised, gameTime + durationTicks, 0));
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_VOIDRAKE_SHOT) {
-            addCue(playerId, new KeyframeCue("animationState3", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.SHOT_ANIMATION_OFFSET));
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_HELLAMANDER_BREATH) {
-            addCue(playerId, new KeyframeCue("animationState5", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.BREATH_ANIMATION_OFFSET));
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_HELLAMANDER_IGNITED) {
-            IGNITED_UNTIL.put(playerId, gameTime + durationTicks);
-            return;
-        }
-        if (kind == MutationAbilities.ANIMATION_VIRULEON_STING) {
-            addCue(playerId, new KeyframeCue("animationState4", gameTime, gameTime + durationTicks, com.sanguinaire.compat.skarrier.SkarrierCompat.STING_ANIMATION_OFFSET));
             return;
         }
         if (kind == MutationAbilities.ANIMATION_ABOMINATION_VOMIT) {
@@ -473,7 +441,7 @@ public final class TransformationRenderer {
                     try {
                         field.setAccessible(true);
                         EntityDataAccessor<?> accessor = (EntityDataAccessor<?>) field.get(null);
-                        if (accessor.getSerializer() == EntityDataSerializers.BOOLEAN) {
+                        if (accessor.serializer() == EntityDataSerializers.BOOLEAN) {
                             creeperPowered = (EntityDataAccessor<Boolean>) accessor;
                             break;
                         }
@@ -544,21 +512,27 @@ public final class TransformationRenderer {
         // Ghosts are tinted towards a cold violet so they read as shadows rather than real hounds.
         float tintR = ghost ? 0.62F : 1.0F;
         float tintG = ghost ? 0.5F : 1.0F;
-        model.renderToBuffer(poseStack, buffers.getBuffer(bodyType), light, overlay, tintR, tintG, 1.0F, alpha);
+        model.renderToBuffer(poseStack, buffers.getBuffer(bodyType), light, overlay, color(tintR, tintG, 1.0F, alpha));
         if (type == MutationType.ROTTING_ABOMINATION) {
             // Glowing eyes, full bright like an Enderman's.
             model.renderToBuffer(poseStack, buffers.getBuffer(RenderType.eyes(ABOMINATION_GLOWING)), LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, alpha, alpha, alpha, 1.0F);
+                    OverlayTexture.NO_OVERLAY, color(alpha, alpha, alpha, 1.0F));
         }
         if (type == MutationType.FADEHOUND) {
             // Semi-transparent layer (the shadowy parts), blended over the solid body at a fixed opacity.
             model.renderToBuffer(poseStack, buffers.getBuffer(RenderType.entityTranslucent(FADEHOUND_SEMI)), light, overlay,
-                    tintR, tintG, 1.0F, alpha * FADEHOUND_SEMI_OPACITY);
+                    color(tintR, tintG, 1.0F, alpha * FADEHOUND_SEMI_OPACITY));
             // Glowing layer, like an Enderman's eyes: full brightness in the dark, additive (so fading = darkening).
             model.renderToBuffer(poseStack, buffers.getBuffer(RenderType.eyes(FADEHOUND_GLOWING)), LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY, alpha, alpha, alpha, 1.0F);
+                    OverlayTexture.NO_OVERLAY, color(alpha, alpha, alpha, 1.0F));
         }
         poseStack.popPose();
+    }
+
+    /** Packs a float RGBA tint into the ARGB int that 1.21 models take. */
+    private static int color(float red, float green, float blue, float alpha) {
+        return (Mth.clamp((int) (alpha * 255.0F), 0, 255) << 24) | (Mth.clamp((int) (red * 255.0F), 0, 255) << 16)
+                | (Mth.clamp((int) (green * 255.0F), 0, 255) << 8) | Mth.clamp((int) (blue * 255.0F), 0, 255);
     }
 
     // ---- Fade Hound split -------------------------------------------------------------------------------------
@@ -668,34 +642,30 @@ public final class TransformationRenderer {
 
         PoseStack.Pose pose = poseStack.last();
         Matrix4f matrix = pose.pose();
-        Matrix3f normal = pose.normal();
         VertexConsumer consumer = buffers.getBuffer(BEAM_RENDER_TYPE);
         for (int plane = 0; plane < 2; plane++) {
             float angle = spin + plane * (Mth.PI / 2.0F);
             float dx = Mth.cos(angle) * width;
             float dz = Mth.sin(angle) * width;
-            beamVertex(consumer, matrix, normal, -dx, length, -dz, red, green, blue, 0.4999F, v1);
-            beamVertex(consumer, matrix, normal, -dx, 0.0F, -dz, red, green, blue, 0.4999F, v0);
-            beamVertex(consumer, matrix, normal, dx, 0.0F, dz, red, green, blue, 0.0F, v0);
-            beamVertex(consumer, matrix, normal, dx, length, dz, red, green, blue, 0.0F, v1);
+            beamVertex(consumer, matrix, pose, -dx, length, -dz, red, green, blue, 0.4999F, v1);
+            beamVertex(consumer, matrix, pose, -dx, 0.0F, -dz, red, green, blue, 0.4999F, v0);
+            beamVertex(consumer, matrix, pose, dx, 0.0F, dz, red, green, blue, 0.0F, v0);
+            beamVertex(consumer, matrix, pose, dx, length, dz, red, green, blue, 0.0F, v1);
         }
         poseStack.popPose();
     }
 
-    private static void beamVertex(VertexConsumer consumer, Matrix4f matrix, Matrix3f normal, float x, float y, float z,
+    private static void beamVertex(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose, float x, float y, float z,
                                    int red, int green, int blue, float u, float v) {
-        consumer.vertex(matrix, x, y, z).color(red, green, blue, 255).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
-                .uv2(LightTexture.FULL_BRIGHT).normal(normal, 0.0F, 1.0F, 0.0F).endVertex();
+        consumer.addVertex(matrix, x, y, z).setColor(red, green, blue, 255).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0.0F, 1.0F, 0.0F);
     }
 
     // ---- Puppet upkeep ---------------------------------------------------------------------------------------
 
     /** Advances each puppet's walk cycle exactly like a player's, and forgets puppets that are no longer needed. */
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             clearAll();
@@ -1038,14 +1008,13 @@ public final class TransformationRenderer {
         }
     }
 
-    /** The mob's own melee animation field, or null. */
+    /**
+     * The mob's own melee animation field, or null. Only Skarrier Mobs' creatures had one; that compatibility was
+     * removed in the NeoForge 1.21.1 port, so this keyframe code is idle until another such creature is added.
+     */
     @Nullable
     private static String meleeAnimation(MutationType type) {
         return switch (type) {
-            case WROUGHT -> "animationState2";  // attack_base1
-            case VIRULEON -> "animationState3"; // attack
-            case VOIDRAKE -> "animationState5"; // bite
-            case HELLAMANDER -> "animationState4"; // bite
             default -> null;
         };
     }
@@ -1053,8 +1022,6 @@ public final class TransformationRenderer {
     /** Length of those melee animations, in ticks. */
     private static int meleeAnimationTicks(MutationType type) {
         return switch (type) {
-            case WROUGHT -> 52;
-            case VIRULEON, HELLAMANDER -> 11;
             default -> 7;
         };
     }

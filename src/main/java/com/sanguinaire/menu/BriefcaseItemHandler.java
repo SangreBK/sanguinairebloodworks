@@ -2,18 +2,18 @@ package com.sanguinaire.menu;
 
 import com.sanguinaire.item.SerumBriefcaseItem;
 import com.sanguinaire.registry.ModTags;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.ItemStackHandler;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Serum Briefcase's inventory: a fixed-size, filtered item handler whose contents are persisted inside the
- * briefcase {@link ItemStack}'s NBT under {@value #TAG_INVENTORY}.
+ * The Serum Briefcase's inventory: a fixed-size, filtered item handler whose contents are persisted on the
+ * briefcase {@link ItemStack} in the vanilla {@code minecraft:container} data component (1.21 port).
  * <p>
  * Because the contents live on the item stack itself, they automatically survive the briefcase being closed,
  * dropped, moved, stored in a chest, the player logging out, or changing dimensions.
@@ -22,9 +22,6 @@ public class BriefcaseItemHandler extends ItemStackHandler {
     public static final int ROWS = 2;
     public static final int COLUMNS = 9;
     public static final int SIZE = ROWS * COLUMNS;
-    public static final String TAG_INVENTORY = "BriefcaseInventory";
-    private static final String TAG_ITEMS = "Items";
-    private static final String TAG_SLOT = "Slot";
 
     public BriefcaseItemHandler() {
         super(SIZE);
@@ -56,30 +53,23 @@ public class BriefcaseItemHandler extends ItemStackHandler {
     /**
      * Replaces this handler's contents with those stored on the briefcase, without firing change callbacks.
      *
-     * @return stacks found in the NBT that are not allowed in the briefcase (e.g. inserted by commands or a changed
+     * @return stacks found on the item that are not allowed in the briefcase (e.g. inserted by commands or a changed
      * tag). They are removed from the handler and must be returned to the player by the caller, never deleted.
      */
     public List<ItemStack> loadFrom(ItemStack briefcase) {
         List<ItemStack> rejected = new ArrayList<>();
+        NonNullList<ItemStack> stored = NonNullList.withSize(SIZE, ItemStack.EMPTY);
+        ItemContainerContents contents = briefcase.get(DataComponents.CONTAINER);
+        if (contents != null) {
+            contents.copyInto(stored);
+        }
         for (int i = 0; i < stacks.size(); i++) {
-            stacks.set(i, ItemStack.EMPTY);
-        }
-        CompoundTag root = briefcase.getTag();
-        if (root == null || !root.contains(TAG_INVENTORY, Tag.TAG_COMPOUND)) {
-            return rejected;
-        }
-        ListTag list = root.getCompound(TAG_INVENTORY).getList(TAG_ITEMS, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            int slot = entry.getInt(TAG_SLOT);
-            ItemStack stack = ItemStack.of(entry);
-            if (stack.isEmpty()) {
-                continue;
-            }
-            if (slot < 0 || slot >= stacks.size() || !stacks.get(slot).isEmpty() || !isStorable(stack)) {
-                rejected.add(stack);
+            ItemStack stack = stored.get(i);
+            if (stack.isEmpty() || isStorable(stack)) {
+                stacks.set(i, stack);
             } else {
-                stacks.set(slot, stack);
+                stacks.set(i, ItemStack.EMPTY);
+                rejected.add(stack);
             }
         }
         return rejected;
@@ -87,34 +77,19 @@ public class BriefcaseItemHandler extends ItemStackHandler {
 
     /** Writes the current contents onto the briefcase stack. */
     public void saveTo(ItemStack briefcase) {
-        ListTag list = new ListTag();
-        for (int i = 0; i < stacks.size(); i++) {
-            ItemStack stack = stacks.get(i);
-            if (!stack.isEmpty()) {
-                CompoundTag entry = new CompoundTag();
-                entry.putInt(TAG_SLOT, i);
-                stack.save(entry);
-                list.add(entry);
-            }
+        List<ItemStack> copy = new ArrayList<>(stacks.size());
+        for (ItemStack stack : stacks) {
+            copy.add(stack.copy());
         }
-        CompoundTag inventory = new CompoundTag();
-        inventory.put(TAG_ITEMS, list);
-        briefcase.getOrCreateTag().put(TAG_INVENTORY, inventory);
+        briefcase.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(copy));
     }
 
     /** Read-only view of the stacks stored on a briefcase, for tooltips. */
     public static List<ItemStack> readContents(ItemStack briefcase) {
         List<ItemStack> contents = new ArrayList<>();
-        CompoundTag root = briefcase.getTag();
-        if (root == null || !root.contains(TAG_INVENTORY, Tag.TAG_COMPOUND)) {
-            return contents;
-        }
-        ListTag list = root.getCompound(TAG_INVENTORY).getList(TAG_ITEMS, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            ItemStack stack = ItemStack.of(list.getCompound(i));
-            if (!stack.isEmpty()) {
-                contents.add(stack);
-            }
+        ItemContainerContents stored = briefcase.get(DataComponents.CONTAINER);
+        if (stored != null) {
+            stored.nonEmptyItemsCopy().forEach(contents::add);
         }
         return contents;
     }

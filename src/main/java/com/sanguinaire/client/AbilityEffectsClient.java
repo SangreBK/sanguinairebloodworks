@@ -15,15 +15,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ComputeFovModifierEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -40,7 +40,7 @@ import java.util.Map;
  *     screen edges blacked out for a moment (the smoke trail itself is spawned by the server for everyone).</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class AbilityEffectsClient {
     private static final double ROAR_FELT_RANGE = 14.0D;
     private static final int ROAR_SHAKE_TICKS = 16;
@@ -129,10 +129,7 @@ public final class AbilityEffectsClient {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.isPaused()) {
             return;
@@ -258,16 +255,16 @@ public final class AbilityEffectsClient {
         event.setNewFovModifier(modifier);
     }
 
-    /** Over the world, under the HUD (drawn just before the vanilla vignette). */
+    /** Over the world, under the HUD (drawn just before the vanilla camera overlays and vignette). */
     @SubscribeEvent
-    public static void onRenderOverlay(RenderGuiOverlayEvent.Pre event) {
-        if (!event.getOverlay().id().equals(VanillaGuiOverlay.VIGNETTE.id()) || (roarPulseTicks <= 0 && dashTicks <= 0 && splitTicks <= 0)) {
+    public static void onRenderOverlay(RenderGuiLayerEvent.Pre event) {
+        if (!event.getName().equals(VanillaGuiLayers.CAMERA_OVERLAYS) || (roarPulseTicks <= 0 && dashTicks <= 0 && splitTicks <= 0)) {
             return;
         }
         GuiGraphics graphics = event.getGuiGraphics();
-        int width = event.getWindow().getGuiScaledWidth();
-        int height = event.getWindow().getGuiScaledHeight();
-        float partial = event.getPartialTick();
+        int width = event.getGuiGraphics().guiWidth();
+        int height = event.getGuiGraphics().guiHeight();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         if (roarPulseTicks > 0) {
             float progress = Mth.clamp((roarPulseTicks - partial) / ROAR_PULSE_TICKS, 0.0F, 1.0F);
             if (progress > 0.8F) {

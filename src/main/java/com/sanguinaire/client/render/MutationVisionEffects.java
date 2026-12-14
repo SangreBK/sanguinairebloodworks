@@ -8,9 +8,9 @@ import java.util.IdentityHashMap;
 
 import java.util.ArrayList;
 
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 
-import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import net.minecraft.client.renderer.entity.EntityRenderer;
 
@@ -27,12 +27,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.EnderMan;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -45,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
  *     spectating an Enderman.</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class MutationVisionEffects {
     private static final ResourceLocation WHITE = Sanguinaire.id("textures/misc/white.png");
     private static final String INVERT_SHADER = "minecraft:shaders/post/invert.json";
@@ -56,8 +56,8 @@ public final class MutationVisionEffects {
     private static final int HIGHLIGHT_BLUE = 255;
     private static final int HIGHLIGHT_ALPHA = 150;
 
-    /** EntityRenderer#shadowRadius (SRG f_114477_). */
-    private static final Field SHADOW_RADIUS = ObfuscationReflectionHelper.findField(EntityRenderer.class, "f_114477_");
+    /** EntityRenderer#shadowRadius (protected, no setter). */
+    private static final Field SHADOW_RADIUS = ObfuscationReflectionHelper.findField(EntityRenderer.class, "shadowRadius");
     /** Renderers whose shadow is switched off right now, with their real radius. */
     private static final Map<EntityRenderer<?>, Float> HIDDEN_SHADOWS = new IdentityHashMap<>();
 
@@ -180,10 +180,7 @@ public final class MutationVisionEffects {
     // ---- Enderman vision -------------------------------------------------------------------------------------
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         GameRenderer gameRenderer = minecraft.gameRenderer;
         boolean wantInvert = minecraft.level != null && localIs(MutationType.ENDERMAN);

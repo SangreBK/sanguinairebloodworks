@@ -1,6 +1,7 @@
 package com.sanguinaire.settings;
 
 import com.sanguinaire.Sanguinaire;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -22,10 +23,10 @@ public class SanguinaireSettings extends SavedData {
     private boolean transformationItemsAllowed;
 
     public static SanguinaireSettings get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(SanguinaireSettings::load, SanguinaireSettings::new, NAME);
+        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(SanguinaireSettings::new, SanguinaireSettings::load, null), NAME);
     }
 
-    private static SanguinaireSettings load(CompoundTag tag) {
+    private static SanguinaireSettings load(CompoundTag tag, HolderLookup.Provider registries) {
         SanguinaireSettings settings = new SanguinaireSettings();
         settings.firstPersonAllowed = tag.getBoolean(TAG_FIRST_PERSON);
         settings.transformationItemsAllowed = tag.getBoolean(TAG_ITEMS);
@@ -33,7 +34,7 @@ public class SanguinaireSettings extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag) {
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putBoolean(TAG_FIRST_PERSON, firstPersonAllowed);
         tag.putBoolean(TAG_ITEMS, transformationItemsAllowed);
         return tag;

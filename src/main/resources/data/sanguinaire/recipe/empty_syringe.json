@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "show_notification": false,
+  "pattern": [
+    "  #",
+    " G ",
+    "=  "
+  ],
+  "key": {
+    "#": {
+      "item": "minecraft:iron_ingot"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "=": {
+      "item": "minecraft:copper_ingot"
+    }
+  },
+  "result": {
+    "id": "sanguinaire:empty_syringe"
+  }
+}

@@ -1,7 +1,7 @@
 @echo off
 rem Builds Sanguinaire and writes the full output to build.log (Claude reads this file).
 cd /d "%~dp0"
-echo Building Sanguinaire... (the first run downloads Forge and can take 10+ minutes)
+echo Building Sanguinaire... (the first run downloads NeoForge and Minecraft and can take 10+ minutes)
 call gradlew.bat build --console=plain > build.log 2>&1
 set RESULT=%ERRORLEVEL%
 echo EXIT CODE: %RESULT% >> build.log

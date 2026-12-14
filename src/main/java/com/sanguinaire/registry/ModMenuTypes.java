@@ -6,25 +6,25 @@ import com.sanguinaire.menu.SanguineAlembicMenu;
 import com.sanguinaire.menu.SerumBriefcaseMenu;
 import com.sanguinaire.menu.SerumSynthesizerMenu;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 public final class ModMenuTypes {
-    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, Sanguinaire.MOD_ID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(BuiltInRegistries.MENU, Sanguinaire.MOD_ID);
 
-    public static final RegistryObject<MenuType<SerumBriefcaseMenu>> SERUM_BRIEFCASE = MENUS.register("serum_briefcase",
-            () -> IForgeMenuType.create(SerumBriefcaseMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<SerumBriefcaseMenu>> SERUM_BRIEFCASE = MENUS.register("serum_briefcase",
+            () -> IMenuTypeExtension.create(SerumBriefcaseMenu::new));
 
-    public static final RegistryObject<MenuType<ResearchStationMenu>> RESEARCH_STATION = MENUS.register("research_station",
-            () -> IForgeMenuType.create(ResearchStationMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<ResearchStationMenu>> RESEARCH_STATION = MENUS.register("research_station",
+            () -> IMenuTypeExtension.create(ResearchStationMenu::new));
 
-    public static final RegistryObject<MenuType<SerumSynthesizerMenu>> SERUM_SYNTHESIZER = MENUS.register("serum_synthesizer",
-            () -> IForgeMenuType.create(SerumSynthesizerMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<SerumSynthesizerMenu>> SERUM_SYNTHESIZER = MENUS.register("serum_synthesizer",
+            () -> IMenuTypeExtension.create(SerumSynthesizerMenu::new));
 
-    public static final RegistryObject<MenuType<SanguineAlembicMenu>> SANGUINE_ALEMBIC = MENUS.register("sanguine_alembic",
-            () -> IForgeMenuType.create(SanguineAlembicMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<SanguineAlembicMenu>> SANGUINE_ALEMBIC = MENUS.register("sanguine_alembic",
+            () -> IMenuTypeExtension.create(SanguineAlembicMenu::new));
 
     private ModMenuTypes() {
     }

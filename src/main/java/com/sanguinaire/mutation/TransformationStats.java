@@ -2,6 +2,7 @@ package com.sanguinaire.mutation;
 
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.core.Holder;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -49,7 +50,7 @@ public record TransformationStats(double maxHealth, double armor, double armorTo
                 value(supplier, Attributes.ATTACK_SPEED, MOB_ATTACK_SPEED));
     }
 
-    private static double value(AttributeSupplier supplier, Attribute attribute, double fallback) {
+    private static double value(AttributeSupplier supplier, Holder<Attribute> attribute, double fallback) {
         return supplier.hasAttribute(attribute) ? supplier.getValue(attribute) : fallback;
     }
 }

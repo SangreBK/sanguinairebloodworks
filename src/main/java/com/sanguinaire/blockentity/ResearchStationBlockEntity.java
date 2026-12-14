@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -249,7 +250,7 @@ public class ResearchStationBlockEntity extends MachineBlockEntity {
             return;
         }
         ItemStack specimen = inventory.getStackInSlot(SLOT_INGREDIENT);
-        if (specimen.isEmpty() || !ItemStack.isSameItemSameTags(specimen, researching)) {
+        if (specimen.isEmpty() || !ItemStack.isSameItemSameComponents(specimen, researching)) {
             // Taken out or swapped before the study finished: nothing is used up, the study starts over.
             researching = ItemStack.EMPTY;
             progress = 0;
@@ -347,15 +348,15 @@ public class ResearchStationBlockEntity extends MachineBlockEntity {
     // ---- Persistence -----------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         if (!researching.isEmpty()) {
-            tag.put(TAG_RESEARCHING, researching.save(new CompoundTag()));
+            tag.put(TAG_RESEARCHING, researching.save(registries));
         }
         tag.putInt(TAG_PROGRESS, progress);
         tag.putBoolean(TAG_IN_SLOT, true);
         if (!legacyHeld.isEmpty()) {
-            tag.put("LegacyHeld", legacyHeld.save(new CompoundTag()));
+            tag.put("LegacyHeld", legacyHeld.save(registries));
         }
         if (researcher != null) {
             tag.putUUID(TAG_RESEARCHER, researcher);
@@ -368,11 +369,11 @@ public class ResearchStationBlockEntity extends MachineBlockEntity {
     // ---- Client sync (the spike's part) ------------------------------------------------------------------------
 
     @Override
-    public CompoundTag getUpdateTag() {
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         ItemStack shown = spikeStack();
         if (!shown.isEmpty()) {
-            tag.put(TAG_DISPLAY, shown.save(new CompoundTag()));
+            tag.put(TAG_DISPLAY, shown.save(registries));
         }
         tag.putBoolean(TAG_ACTIVE, status == STATUS_RESEARCHING);
         return tag;
@@ -384,26 +385,26 @@ public class ResearchStationBlockEntity extends MachineBlockEntity {
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag tag) {
-        readDisplay(tag);
+    public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+        readDisplay(tag, registries);
     }
 
     @Override
-    public void onDataPacket(net.minecraft.network.Connection connection, ClientboundBlockEntityDataPacket packet) {
-        CompoundTag tag = packet.getTag();
-        readDisplay(tag == null ? new CompoundTag() : tag);
+    public void onDataPacket(net.minecraft.network.Connection connection, ClientboundBlockEntityDataPacket packet,
+                             HolderLookup.Provider registries) {
+        readDisplay(packet.getTag(), registries);
     }
 
-    private void readDisplay(CompoundTag tag) {
-        displayed = tag.contains(TAG_DISPLAY) ? ItemStack.of(tag.getCompound(TAG_DISPLAY)) : ItemStack.EMPTY;
+    private void readDisplay(CompoundTag tag, HolderLookup.Provider registries) {
+        displayed = tag.contains(TAG_DISPLAY) ? ItemStack.parseOptional(registries, tag.getCompound(TAG_DISPLAY)) : ItemStack.EMPTY;
         displayActive = tag.getBoolean(TAG_ACTIVE);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        researching = tag.contains(TAG_RESEARCHING) ? ItemStack.of(tag.getCompound(TAG_RESEARCHING)) : ItemStack.EMPTY;
-        legacyHeld = tag.contains("LegacyHeld") ? ItemStack.of(tag.getCompound("LegacyHeld")) : ItemStack.EMPTY;
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        researching = tag.contains(TAG_RESEARCHING) ? ItemStack.parseOptional(registries, tag.getCompound(TAG_RESEARCHING)) : ItemStack.EMPTY;
+        legacyHeld = tag.contains("LegacyHeld") ? ItemStack.parseOptional(registries, tag.getCompound("LegacyHeld")) : ItemStack.EMPTY;
         if (!researching.isEmpty() && !tag.getBoolean(TAG_IN_SLOT)) {
             // Saved by an older version that had already taken the specimen out of the slot.
             legacyHeld = researching.copy();

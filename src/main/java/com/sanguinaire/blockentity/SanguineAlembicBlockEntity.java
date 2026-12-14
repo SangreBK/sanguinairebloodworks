@@ -5,6 +5,7 @@ import com.sanguinaire.item.BloodSampleItem;
 import com.sanguinaire.menu.SanguineAlembicMenu;
 import com.sanguinaire.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -16,7 +17,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
@@ -128,8 +130,9 @@ public class SanguineAlembicBlockEntity extends MachineBlockEntity {
         if (!potion.is(Items.POTION)) {
             return null;
         }
-        List<MobEffectInstance> effects = PotionUtils.getMobEffects(potion);
-        return effects.isEmpty() ? null : effects.get(0);
+        java.util.Iterator<MobEffectInstance> effects = potion
+                .getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).getAllEffects().iterator();
+        return effects.hasNext() ? effects.next() : null;
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, SanguineAlembicBlockEntity alembic) {
@@ -212,14 +215,14 @@ public class SanguineAlembicBlockEntity extends MachineBlockEntity {
     // ---- Persistence -----------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         tag.putInt(TAG_PROGRESS, progress);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         progress = tag.getInt(TAG_PROGRESS);
     }
 }

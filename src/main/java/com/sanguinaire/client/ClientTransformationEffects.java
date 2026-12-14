@@ -13,7 +13,7 @@ import com.sanguinaire.network.packet.UseAbilityPacket;
 import com.sanguinaire.player.PlayerMutationData;
 import com.sanguinaire.player.PlayerMutationProvider;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.minecraft.util.RandomSource;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,13 +24,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ComputeFovModifierEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.Optional;
 
@@ -39,7 +39,7 @@ import java.util.Optional;
  * and, as it nears its end, a heartbeat with screen borders pulsing red in time with it.
  * Also polls the Mutation Active Ability Key and asks the server to use the ability.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID, value = Dist.CLIENT)
 public final class ClientTransformationEffects {
     private static final int FLASH_TICKS = 40;
     private static final int HEARTBEAT_WARNING_TICKS = 10 * 20;
@@ -132,10 +132,7 @@ public final class ClientTransformationEffects {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null || minecraft.isPaused()) {
@@ -226,17 +223,17 @@ public final class ClientTransformationEffects {
         }
     }
 
-    /** Drawn just before the vignette, i.e. over the world but under the rest of the HUD. */
+    /** Drawn just before the camera overlays (vignette), i.e. over the world but under the rest of the HUD. */
     @SubscribeEvent
-    public static void onRenderOverlay(RenderGuiOverlayEvent.Pre event) {
-        if (!event.getOverlay().id().equals(VanillaGuiOverlay.VIGNETTE.id())) {
+    public static void onRenderOverlay(RenderGuiLayerEvent.Pre event) {
+        if (!event.getName().equals(VanillaGuiLayers.CAMERA_OVERLAYS)) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
         GuiGraphics graphics = event.getGuiGraphics();
-        int width = event.getWindow().getGuiScaledWidth();
-        int height = event.getWindow().getGuiScaledHeight();
-        float partial = event.getPartialTick();
+        int width = event.getGuiGraphics().guiWidth();
+        int height = event.getGuiGraphics().guiHeight();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         if (endTicks > 0) {
             float strength = Mth.clamp((endTicks - partial) / END_TICKS, 0.0F, 1.0F);
             graphics.fill(0, 0, width, height, argb(strength * strength * 0.35F, 0x6A0000));

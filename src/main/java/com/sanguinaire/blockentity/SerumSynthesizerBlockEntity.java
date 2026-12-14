@@ -11,6 +11,7 @@ import com.sanguinaire.registry.ModBlockEntities;
 import com.sanguinaire.registry.ModItems;
 import com.sanguinaire.research.ResearchManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -130,10 +131,10 @@ public class SerumSynthesizerBlockEntity extends MachineBlockEntity {
         }
         ItemStack current = inventory.getStackInSlot(slot);
         if (!current.isEmpty()) {
-            return ItemStack.isSameItemSameTags(current, stack);
+            return ItemStack.isSameItemSameComponents(current, stack);
         }
         for (int other = SLOT_INGREDIENT_1; other <= SLOT_INGREDIENT_3; other++) {
-            if (other != slot && ItemStack.isSameItemSameTags(inventory.getStackInSlot(other), stack)) {
+            if (other != slot && ItemStack.isSameItemSameComponents(inventory.getStackInSlot(other), stack)) {
                 return false;
             }
         }
@@ -318,27 +319,27 @@ public class SerumSynthesizerBlockEntity extends MachineBlockEntity {
     // ---- Persistence -----------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         if (!brewing.isEmpty()) {
-            tag.put(TAG_BREWING, brewing.save(new CompoundTag()));
+            tag.put(TAG_BREWING, brewing.save(registries));
         }
         ListTag list = new ListTag();
         for (ItemStack stack : consumed) {
-            list.add(stack.save(new CompoundTag()));
+            list.add(stack.save(registries));
         }
         tag.put(TAG_CONSUMED, list);
         tag.putInt(TAG_PROGRESS, progress);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        brewing = tag.contains(TAG_BREWING, Tag.TAG_COMPOUND) ? ItemStack.of(tag.getCompound(TAG_BREWING)) : ItemStack.EMPTY;
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        brewing = tag.contains(TAG_BREWING, Tag.TAG_COMPOUND) ? ItemStack.parseOptional(registries, tag.getCompound(TAG_BREWING)) : ItemStack.EMPTY;
         consumed.clear();
         ListTag list = tag.getList(TAG_CONSUMED, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
-            ItemStack stack = ItemStack.of(list.getCompound(i));
+            ItemStack stack = ItemStack.parseOptional(registries, list.getCompound(i));
             if (!stack.isEmpty()) {
                 consumed.add(stack);
             }

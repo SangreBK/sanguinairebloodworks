@@ -1,0 +1,22 @@
+{
+  "description": {
+    "translate": "enchantment.sanguinaire.serum_gamble"
+  },
+  "supported_items": "#sanguinaire:enchantable/briefcase",
+  "primary_items": "#sanguinaire:enchantable/briefcase",
+  "weight": 2,
+  "max_level": 1,
+  "min_cost": {
+    "base": 15,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 50,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 4,
+  "slots": [
+    "hand"
+  ],
+  "exclusive_set": "#sanguinaire:exclusive_set/briefcase"
+}

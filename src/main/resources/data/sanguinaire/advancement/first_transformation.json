@@ -1,0 +1,26 @@
+{
+  "parent": "sanguinaire:spare_parts",
+  "display": {
+    "icon": {
+      "id": "sanguinaire:serum",
+      "components": {
+        "minecraft:custom_data": "{Mutation:\"zombie\"}"
+      }
+    },
+    "title": {
+      "translate": "advancements.sanguinaire.first_transformation.title"
+    },
+    "description": {
+      "translate": "advancements.sanguinaire.first_transformation.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

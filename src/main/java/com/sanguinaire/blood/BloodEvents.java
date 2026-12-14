@@ -4,16 +4,16 @@ import com.sanguinaire.Sanguinaire;
 import com.sanguinaire.mutation.TransformationManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 /**
  * Monster blood in a transformation serum: while transformed, +10 damage on everything you deal and 4 less damage
  * on everything you take. Runs early so other bonuses (e.g. armor piercing) see the full amount.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class BloodEvents {
     private static final float MONSTER_DAMAGE_BONUS = 10.0F;
     private static final float MONSTER_DAMAGE_REDUCTION = 4.0F;
@@ -22,7 +22,7 @@ public final class BloodEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onLivingHurt(LivingHurtEvent event) {
+    public static void onLivingHurt(LivingIncomingDamageEvent event) {
         if (event.getEntity().level().isClientSide()) {
             return;
         }

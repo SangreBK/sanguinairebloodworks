@@ -6,14 +6,14 @@ import com.sanguinaire.network.ModNetwork;
 import com.sanguinaire.registry.ModTags;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingHealEvent;
-import net.minecraftforge.event.entity.living.LivingUseTotemEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  * Health heals 4+ points (drunk) or arrives from outside the tick (splash). A heal is therefore treated as gradual
  * when it happens during the player's tick and is at most 1 point.
  */
-@Mod.EventBusSubscriber(modid = Sanguinaire.MOD_ID)
+@EventBusSubscriber(modid = Sanguinaire.MOD_ID)
 public final class WeakenedHeartEvents {
     private static final float GRADUAL_HEAL_MAX = 1.0F;
     private static final float EXTRA_PHYSICAL_DAMAGE = 1.0F;
@@ -45,15 +45,15 @@ public final class WeakenedHeartEvents {
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onPlayerTickStart(TickEvent.PlayerTickEvent event) {
-        if (event.side == LogicalSide.SERVER && event.phase == TickEvent.Phase.START) {
-            tickingPlayer = event.player;
+    public static void onPlayerTickStart(PlayerTickEvent.Pre event) {
+        if (!event.getEntity().level().isClientSide()) {
+            tickingPlayer = event.getEntity();
         }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onPlayerTickEnd(TickEvent.PlayerTickEvent event) {
-        if (event.side == LogicalSide.SERVER && event.phase == TickEvent.Phase.END && tickingPlayer == event.player) {
+    public static void onPlayerTickEnd(PlayerTickEvent.Post event) {
+        if (!event.getEntity().level().isClientSide() && tickingPlayer == event.getEntity()) {
             tickingPlayer = null;
         }
     }
@@ -90,8 +90,8 @@ public final class WeakenedHeartEvents {
      * and absorption, so the extra point is added to health damage exactly once.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onDamage(LivingDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide() || event.getAmount() <= 0.0F) {
+    public static void onDamage(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof Player player) || player.level().isClientSide() || event.getNewDamage() <= 0.0F) {
             return;
         }
         if (!event.getSource().is(ModTags.PHYSICAL_DAMAGE)) {
@@ -102,7 +102,7 @@ public final class WeakenedHeartEvents {
                 return;
             }
             if (player.getHealth() > naturalHealCap(player, data)) {
-                event.setAmount(event.getAmount() + EXTRA_PHYSICAL_DAMAGE);
+                event.setNewDamage(event.getNewDamage() + EXTRA_PHYSICAL_DAMAGE);
             }
         });
     }
